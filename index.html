@@ -333,202 +333,280 @@
 
           <!-- Valve tabs -->
           <div class="vtabs">
-            <button class="vtab bvc on" onclick="setValveTab('bvc')">BVc — Base</button>
-            <button class="vtab mvc"    onclick="setValveTab('mvc')">MVc — Comp.</button>
-            <button class="vtab mvr"    onclick="setValveTab('mvr')">MVr — Rimbalzo</button>
-            <button class="vtab all"    onclick="setValveTab('all')">★ Sommario</button>
+            <button class="vtab bvc on" onclick="setValveTab('bvc')">
+              <span style="font-size:9px;display:block;opacity:.6;margin-bottom:1px">1 — COMPRESSIONE BASE</span>BVc
+            </button>
+            <button class="vtab mvc" onclick="setValveTab('mvc')">
+              <span style="font-size:9px;display:block;opacity:.6;margin-bottom:1px">2 — COMPRESSIONE PISTONE</span>MVc
+            </button>
+            <button class="vtab mvr" onclick="setValveTab('mvr')">
+              <span style="font-size:9px;display:block;opacity:.6;margin-bottom:1px">3 — RIMBALZO</span>MVr
+            </button>
+            <button class="vtab all" onclick="setValveTab('all')">
+              <span style="font-size:9px;display:block;opacity:.6;margin-bottom:1px">4 — ANALISI COMPLETA</span>★ Sommario
+            </button>
           </div>
+
+          <!-- ══ MACRO per vpanel: ogni valvola ha lo stesso layout ══
+               Struttura: [header] → [geom+shim affiancati] → [4 grafici risultati]
+          -->
 
           <!-- ── VP BVc ── -->
           <div class="vpanel on" id="vp-bvc">
-            <div class="rtabs">
-              <button class="rtab on" onclick="setRTab('bvc',0,this)">Geometria</button>
-              <button class="rtab"    onclick="setRTab('bvc',1,this)">Shim Stack</button>
-              <button class="rtab"    onclick="setRTab('bvc',2,this)">Grafico</button>
-              <button class="rtab"    onclick="setRTab('bvc',3,this)">Tabella</button>
-            </div>
             <div class="rbody">
-              <!-- Geom BVc -->
-              <div class="rtab-content on" id="rtc-bvc-0">
-                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
-                  <div style="font-size:10px;letter-spacing:1.5px;text-transform:uppercase;color:var(--acc);font-weight:600">BVc — BASE VALVE (compressione)</div>
-                  <button class="btn btn-sc btn-sm" onclick="openGeomModal('bvc')">⌬ Seleziona pistone</button>
+              <!-- STEP 1: Intestazione -->
+              <div class="valve-header" style="border-left:3px solid var(--acc)">
+                <div>
+                  <div class="valve-title" style="color:var(--acc)">BVc — BASE VALVE COMPRESSION</div>
+                  <div class="valve-sub">Valvola base canna · controlla LSC/HSC · Ap = area stelo</div>
                 </div>
-                <div class="fg c3">
-                  <div class="f"><label>D.rod (mm)</label><input type="number" id="bvc_drod" value="16" step="1" oninput="SIM.geom.bvc.drod=+this.value;schedSim()"></div>
-                  <div class="f"><label>D.valve (mm)</label><input type="number" id="bvc_dvalve" value="50" step="1" oninput="SIM.geom.bvc.dvalve=+this.value;schedSim()"></div>
-                  <div class="f"><label>r.port (mm)</label><input type="number" id="bvc_rport" value="10.5" step="0.5" oninput="SIM.geom.bvc.rport=+this.value;schedSim()"></div>
-                  <div class="f"><label>d.port (mm)</label><input type="number" id="bvc_dport" value="11" step="0.5" oninput="SIM.geom.bvc.dport=+this.value;schedSim()"></div>
-                  <div class="f"><label>w.port (mm)</label><input type="number" id="bvc_wport" value="17.5" step="0.5" oninput="SIM.geom.bvc.wport=+this.value;schedSim()"></div>
-                  <div class="f"><label>N.port</label><input type="number" id="bvc_nport" value="4" step="1" oninput="SIM.geom.bvc.nport=+this.value;schedSim()"></div>
+                <div style="display:flex;gap:7px;align-items:center">
+                  <button class="btn btn-sc btn-sm" onclick="openGeomModal('bvc')">⌬ DB pistone</button>
+                  <button class="btn btn-sc btn-sm" id="bl-lbl-bvc" onclick="saveBaseline()">📌 Baseline</button>
+                  <button class="btn btn-sc btn-sm" onclick="clearBaseline()">✕</button>
                 </div>
-                <div class="disc disc-info"><span>ℹ</span><span>BVc: valvola base canna — controlla la compressione lenta. Pistone = anello. Ap = A.rod.</span></div>
               </div>
-              <!-- Shim BVc -->
-              <div class="rtab-content" id="rtc-bvc-1">
-                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
-                  <div style="font-size:10px;letter-spacing:1.5px;text-transform:uppercase;color:var(--acc)">SHIM STACK BVc</div>
-                  <div style="display:flex;gap:7px">
-                    <button class="btn btn-sc btn-sm" onclick="SIM.shims.bvc=DEF_SHIMS();renderShimTable('bvc','sx');schedSim()">Reset</button>
-                    <button class="btn btn-sc btn-sm" onclick="saveBaseline()">📌 Baseline</button>
+
+              <!-- STEP 2: Geometria -->
+              <div class="step-block">
+                <div class="step-num">1</div>
+                <div class="step-content">
+                  <div class="step-title">GEOMETRIA PISTONE</div>
+                  <div class="fg c4" style="margin-bottom:6px">
+                    <div class="f"><label>D.rod</label><input type="number" id="bvc_drod" value="16" step="1" oninput="SIM.geom.bvc.drod=+this.value;schedSim()"><span class="unit">mm</span></div>
+                    <div class="f"><label>D.valve</label><input type="number" id="bvc_dvalve" value="50" step="1" oninput="SIM.geom.bvc.dvalve=+this.value;schedSim()"><span class="unit">mm</span></div>
+                    <div class="f"><label>r.port</label><input type="number" id="bvc_rport" value="10.5" step="0.5" oninput="SIM.geom.bvc.rport=+this.value;schedSim()"><span class="unit">mm</span></div>
+                    <div class="f"><label>d.port</label><input type="number" id="bvc_dport" value="11" step="0.5" oninput="SIM.geom.bvc.dport=+this.value;schedSim()"><span class="unit">mm</span></div>
+                    <div class="f"><label>w.port</label><input type="number" id="bvc_wport" value="17.5" step="0.5" oninput="SIM.geom.bvc.wport=+this.value;schedSim()"><span class="unit">mm</span></div>
+                    <div class="f"><label>N.port</label><input type="number" id="bvc_nport" value="4" step="1" oninput="SIM.geom.bvc.nport=+this.value;schedSim()"></div>
+                    <div class="f"><label>D.bleed</label><input type="number" id="bvc_dbleed" value="4.5" step="0.1" oninput="SIM.geom.bvc.dbleed=+this.value;schedSim()"><span class="unit">mm</span></div>
+                    <div class="f"><label>MAX clk</label><input type="number" id="bvc_max_clks" value="20" step="1" oninput="SIM.geom.bvc.max_clks=+this.value;schedSim()"></div>
                   </div>
                 </div>
-                <div class="stw"><table class="stbl"><thead><tr><th>#</th><th>NxØ (mm)</th><th>ID.int</th><th>t (mm)</th><th></th></tr></thead>
-                  <tbody id="stb-bvc-sx"></tbody></table></div>
-                <button class="addbtn" onclick="addShim('bvc','sx')">＋ aggiungi lamella</button>
               </div>
-              <!-- Grafico BVc -->
-              <div class="rtab-content" id="rtc-bvc-2">
-                <div class="chart-box" id="chart-bvc" style="height:280px;margin-bottom:11px">
-                  <div class="chart-empty">▶ Calcola per vedere il grafico</div></div>
-                <div class="vel-wrap">
-                  <div style="font-size:10px;letter-spacing:1.5px;text-transform:uppercase;color:var(--txt2);margin-bottom:8px">CURSORE VELOCITÀ</div>
-                  <div class="vel-row">
-                    <div style="font-size:11px;color:var(--txt2)">0.01</div>
+
+              <!-- STEP 3: Shim stack + deflection affiancati -->
+              <div class="step-block">
+                <div class="step-num">2</div>
+                <div class="step-content">
+                  <div class="step-title">SHIM STACK</div>
+                  <div style="display:grid;grid-template-columns:1fr 1fr;gap:13px;align-items:start">
+                    <!-- Tabella -->
+                    <div>
+                      <div class="stw">
+                        <table class="stbl">
+                          <thead><tr><th>#</th><th>NxØ (mm)</th><th>ID.int</th><th>t (mm)</th><th></th></tr></thead>
+                          <tbody id="stb-bvc-sx"></tbody>
+                        </table>
+                      </div>
+                      <button class="addbtn" onclick="addShim('bvc','sx')">＋ lamella</button>
+                      <button class="btn btn-sc btn-sm" style="width:100%;margin-top:5px" onclick="SIM.shims.bvc=DEF_SHIMS();renderShimTable('bvc','sx');schedSim()">⟳ Reset default</button>
+                    </div>
+                    <!-- Deflection plot -->
+                    <div>
+                      <div style="font-size:10px;letter-spacing:1px;text-transform:uppercase;color:var(--txt3);margin-bottom:5px">Profilo flessione <span style="color:var(--acc)">@ F.max</span></div>
+                      <div id="shim-defl-bvc" style="background:var(--bg3);border:1px solid var(--line2);border-radius:6px;overflow:hidden">
+                        <div class="chart-empty" style="height:220px">▶ Calcola</div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- STEP 4: Risultati grafici -->
+              <div class="step-block">
+                <div class="step-num">3</div>
+                <div class="step-content">
+                  <div class="step-title">RISULTATI</div>
+
+                  <!-- Riga grafici Yport + Area -->
+                  <div style="display:grid;grid-template-columns:1fr 1fr;gap:11px;margin-bottom:11px">
+                    <div>
+                      <div class="chart-lbl">Sollevamento bordo portuale</div>
+                      <div id="chart-yport-bvc" style="background:var(--bg3);border:1px solid var(--line2);border-radius:6px"></div>
+                    </div>
+                    <div>
+                      <div class="chart-lbl">Area flusso (Acls / Aclk / Awo)</div>
+                      <div id="chart-area-bvc" style="background:var(--bg3);border:1px solid var(--line2);border-radius:6px"></div>
+                    </div>
+                  </div>
+
+                  <!-- Cursore velocità -->
+                  <div class="vel-strip">
+                    <span style="font-size:11px;color:var(--txt2);white-space:nowrap">Cursore U:</span>
                     <input type="range" id="vel-range" min="0" max="100" value="50" oninput="updateVelSlider()">
-                    <div class="vel-out"><div class="v" id="vel-val">3.00</div><div class="u">m/s</div></div>
+                    <div class="vel-out-sm"><span id="vel-val">3.00</span> <span style="font-size:10px;color:var(--txt3)">m/s</span></div>
                   </div>
+
+                  <!-- Forza smorzamento -->
+                  <div class="chart-lbl" style="margin-top:9px">Forza smorzamento vs velocità <span style="color:var(--txt3);font-weight:400">— Setting / Wide open / Chiuso</span></div>
+                  <div id="chart-damp-bvc" style="background:var(--bg3);border:1px solid var(--line2);border-radius:6px;margin-bottom:9px"></div>
+
+                  <!-- Coefficiente -->
+                  <div class="chart-lbl">Coefficiente smorzamento C</div>
+                  <div id="chart-coeff-bvc" style="background:var(--bg3);border:1px solid var(--line2);border-radius:6px;margin-bottom:11px"></div>
+
+                  <!-- KPI -->
+                  <div class="kpi-grid c3 c6" id="vel-kpi-bvc"></div>
                 </div>
-                <div class="kpi-grid c3" id="vel-readouts-bvc" style="margin-top:10px"></div>
-                <div class="chart-legend" style="margin-top:9px">
-                  <div class="leg-item"><div class="leg-line" style="background:var(--acc)"></div><span style="font-size:11px">Setting</span></div>
-                  <div class="leg-item"><div class="leg-dash" style="border-color:#4a5a80"></div><span style="font-size:11px">Chiuso</span></div>
-                  <div class="leg-item"><div class="leg-dash" style="border-color:#3a4a68"></div><span style="font-size:11px">Wide open</span></div>
-                  <div class="leg-item"><div class="leg-dash" style="border-color:var(--gold)"></div><span style="font-size:11px">Baseline</span></div>
-                </div>
-              </div>
-              <!-- Tabella BVc -->
-              <div class="rtab-content" id="rtc-bvc-3">
-                <div style="overflow-x:auto"><table class="dt">
-                  <thead><tr><th>U.rod</th><th>U.Sx</th><th>U.Dx</th><th>G.valve</th><th>F.stack</th><th>F.setting</th><th>P (kPa)</th><th>Y.port</th><th>C</th></tr></thead>
-                  <tbody id="tbody-bvc"></tbody></table></div>
               </div>
             </div>
           </div><!-- /vp-bvc -->
 
           <!-- ── VP MVc ── -->
           <div class="vpanel" id="vp-mvc">
-            <div class="rtabs">
-              <button class="rtab on" onclick="setRTab('mvc',0,this)">Geometria</button>
-              <button class="rtab"    onclick="setRTab('mvc',1,this)">Shim Stack</button>
-              <button class="rtab"    onclick="setRTab('mvc',2,this)">Grafico</button>
-              <button class="rtab"    onclick="setRTab('mvc',3,this)">Tabella</button>
-            </div>
             <div class="rbody">
-              <div class="rtab-content on" id="rtc-mvc-0">
-                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
-                  <div style="font-size:10px;letter-spacing:1.5px;text-transform:uppercase;color:var(--blue);font-weight:600">MVc — MAIN VALVE compressione</div>
-                  <button class="btn btn-sc btn-sm" onclick="openGeomModal('mvc')">⌬ Seleziona pistone</button>
+              <div class="valve-header" style="border-left:3px solid var(--blue)">
+                <div>
+                  <div class="valve-title" style="color:var(--blue)">MVc — MID VALVE COMPRESSION</div>
+                  <div class="valve-sub">Valvola pistone compressione · click MVC indipendente · Ap = area pistone</div>
                 </div>
-                <div class="fg c3">
-                  <div class="f"><label>D.rod (mm)</label><input type="number" id="mvc_drod" value="12" step="1" oninput="SIM.geom.mvc.drod=+this.value;schedSim()"></div>
-                  <div class="f"><label>D.valve (mm)</label><input type="number" id="mvc_dvalve" value="34" step="1" oninput="SIM.geom.mvc.dvalve=+this.value;schedSim()"></div>
-                  <div class="f"><label>r.port (mm)</label><input type="number" id="mvc_rport" value="6" step="0.5" oninput="SIM.geom.mvc.rport=+this.value;schedSim()"></div>
-                  <div class="f"><label>d.port (mm)</label><input type="number" id="mvc_dport" value="7" step="0.5" oninput="SIM.geom.mvc.dport=+this.value;schedSim()"></div>
-                  <div class="f"><label>w.port (mm)</label><input type="number" id="mvc_wport" value="12" step="0.5" oninput="SIM.geom.mvc.wport=+this.value;schedSim()"></div>
-                  <div class="f"><label>N.port</label><input type="number" id="mvc_nport" value="3" step="1" oninput="SIM.geom.mvc.nport=+this.value;schedSim()"></div>
+                <div style="display:flex;gap:7px;align-items:center">
+                  <button class="btn btn-sc btn-sm" onclick="openGeomModal('mvc')">⌬ DB pistone</button>
+                  <button class="btn btn-sc btn-sm" id="bl-lbl-mvc" onclick="saveBaseline()">📌 Baseline</button>
+                  <button class="btn btn-sc btn-sm" onclick="clearBaseline()">✕</button>
                 </div>
-                <div class="disc disc-info"><span>ℹ</span><span>MVc: main valve compressione. Pistone = disco. Ap = A.valve.</span></div>
               </div>
-              <div class="rtab-content" id="rtc-mvc-1">
-                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
-                  <div style="font-size:10px;letter-spacing:1.5px;text-transform:uppercase;color:var(--blue)">SHIM STACK MVc</div>
-                  <div style="display:flex;gap:7px">
-                    <button class="btn btn-sc btn-sm" onclick="SIM.shims.mvc=DEF_SHIMS();renderShimTable('mvc','sx');schedSim()">Reset</button>
-                    <button class="btn btn-sc btn-sm" onclick="saveBaseline()">📌 Baseline</button>
+              <div class="step-block">
+                <div class="step-num">1</div>
+                <div class="step-content">
+                  <div class="step-title">GEOMETRIA PISTONE</div>
+                  <div class="fg c4" style="margin-bottom:6px">
+                    <div class="f"><label>D.rod</label><input type="number" id="mvc_drod" value="12" step="1" oninput="SIM.geom.mvc.drod=+this.value;schedSim()"><span class="unit">mm</span></div>
+                    <div class="f"><label>D.valve</label><input type="number" id="mvc_dvalve" value="34" step="1" oninput="SIM.geom.mvc.dvalve=+this.value;schedSim()"><span class="unit">mm</span></div>
+                    <div class="f"><label>r.port</label><input type="number" id="mvc_rport" value="6" step="0.5" oninput="SIM.geom.mvc.rport=+this.value;schedSim()"><span class="unit">mm</span></div>
+                    <div class="f"><label>d.port</label><input type="number" id="mvc_dport" value="7" step="0.5" oninput="SIM.geom.mvc.dport=+this.value;schedSim()"><span class="unit">mm</span></div>
+                    <div class="f"><label>w.port</label><input type="number" id="mvc_wport" value="12" step="0.5" oninput="SIM.geom.mvc.wport=+this.value;schedSim()"><span class="unit">mm</span></div>
+                    <div class="f"><label>N.port</label><input type="number" id="mvc_nport" value="3" step="1" oninput="SIM.geom.mvc.nport=+this.value;schedSim()"></div>
+                    <div class="f"><label>D.bleed</label><input type="number" id="mvc_dbleed" value="4.5" step="0.1" oninput="SIM.geom.mvc.dbleed=+this.value;schedSim()"><span class="unit">mm</span></div>
+                    <div class="f"><label>MAX clk</label><input type="number" id="mvc_max_clks" value="20" step="1" oninput="SIM.geom.mvc.max_clks=+this.value;schedSim()"></div>
                   </div>
                 </div>
-                <div class="stw"><table class="stbl"><thead><tr><th>#</th><th>NxØ (mm)</th><th>ID.int</th><th>t (mm)</th><th></th></tr></thead>
-                  <tbody id="stb-mvc-sx"></tbody></table></div>
-                <button class="addbtn" onclick="addShim('mvc','sx')">＋ aggiungi lamella</button>
               </div>
-              <div class="rtab-content" id="rtc-mvc-2">
-                <div class="chart-box" id="chart-mvc" style="height:280px;margin-bottom:11px">
-                  <div class="chart-empty">▶ Calcola</div></div>
-                <div class="vel-wrap">
-                  <div class="vel-row">
-                    <div style="font-size:11px;color:var(--txt2)">0.01</div>
+              <div class="step-block">
+                <div class="step-num">2</div>
+                <div class="step-content">
+                  <div class="step-title">SHIM STACK</div>
+                  <div style="display:grid;grid-template-columns:1fr 1fr;gap:13px;align-items:start">
+                    <div>
+                      <div class="stw"><table class="stbl"><thead><tr><th>#</th><th>NxØ</th><th>ID</th><th>t</th><th></th></tr></thead><tbody id="stb-mvc-sx"></tbody></table></div>
+                      <button class="addbtn" onclick="addShim('mvc','sx')">＋ lamella</button>
+                      <button class="btn btn-sc btn-sm" style="width:100%;margin-top:5px" onclick="SIM.shims.mvc=DEF_SHIMS();renderShimTable('mvc','sx');schedSim()">⟳ Reset</button>
+                    </div>
+                    <div>
+                      <div style="font-size:10px;letter-spacing:1px;text-transform:uppercase;color:var(--txt3);margin-bottom:5px">Profilo flessione <span style="color:var(--blue)">@ F.max</span></div>
+                      <div id="shim-defl-mvc" style="background:var(--bg3);border:1px solid var(--line2);border-radius:6px">
+                        <div class="chart-empty" style="height:220px">▶ Calcola</div></div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div class="step-block">
+                <div class="step-num">3</div>
+                <div class="step-content">
+                  <div class="step-title">RISULTATI</div>
+                  <div style="display:grid;grid-template-columns:1fr 1fr;gap:11px;margin-bottom:11px">
+                    <div><div class="chart-lbl">Yport vs Fstack</div><div id="chart-yport-mvc" style="background:var(--bg3);border:1px solid var(--line2);border-radius:6px"></div></div>
+                    <div><div class="chart-lbl">Area flusso</div><div id="chart-area-mvc" style="background:var(--bg3);border:1px solid var(--line2);border-radius:6px"></div></div>
+                  </div>
+                  <div class="vel-strip">
+                    <span style="font-size:11px;color:var(--txt2);white-space:nowrap">Cursore U:</span>
                     <input type="range" id="vel-range-mvc" min="0" max="100" value="50" oninput="document.getElementById('vel-range').value=this.value;updateVelSlider()">
-                    <div class="vel-out"><div class="v" id="vel-val-mvc">3.00</div><div class="u">m/s</div></div>
+                    <div class="vel-out-sm"><span id="vel-val-mvc">3.00</span> <span style="font-size:10px;color:var(--txt3)">m/s</span></div>
                   </div>
+                  <div class="chart-lbl" style="margin-top:9px">Forza smorzamento</div>
+                  <div id="chart-damp-mvc" style="background:var(--bg3);border:1px solid var(--line2);border-radius:6px;margin-bottom:9px"></div>
+                  <div class="chart-lbl">Coefficiente C</div>
+                  <div id="chart-coeff-mvc" style="background:var(--bg3);border:1px solid var(--line2);border-radius:6px;margin-bottom:11px"></div>
+                  <div class="kpi-grid c3 c6" id="vel-kpi-mvc"></div>
                 </div>
-                <div class="kpi-grid c3" id="vel-readouts-mvc" style="margin-top:10px"></div>
               </div>
-              <div class="rtab-content" id="rtc-mvc-3">
-                <div style="overflow-x:auto"><table class="dt">
-                  <thead><tr><th>U.rod</th><th>U.Sx</th><th>U.Dx</th><th>G.valve</th><th>F.stack</th><th>F.setting</th><th>P (kPa)</th><th>Y.port</th><th>C</th></tr></thead>
-                  <tbody id="tbody-mvc"></tbody></table></div>
-              </div>
-              <!-- Stack visualizer MVc -->
-              <div id="chart-stack-mvc" style="margin-top:11px"></div>
             </div>
           </div><!-- /vp-mvc -->
 
           <!-- ── VP MVr ── -->
           <div class="vpanel" id="vp-mvr">
-            <div class="rtabs">
-              <button class="rtab on" onclick="setRTab('mvr',0,this)">Geometria</button>
-              <button class="rtab"    onclick="setRTab('mvr',1,this)">Shim Stack</button>
-              <button class="rtab"    onclick="setRTab('mvr',2,this)">Grafico</button>
-              <button class="rtab"    onclick="setRTab('mvr',3,this)">Tabella</button>
-            </div>
             <div class="rbody">
-              <div class="rtab-content on" id="rtc-mvr-0">
-                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
-                  <div style="font-size:10px;letter-spacing:1.5px;text-transform:uppercase;color:var(--green);font-weight:600">MVr — MAIN VALVE rimbalzo</div>
-                  <button class="btn btn-sc btn-sm" onclick="openGeomModal('mvr')">⌬ Seleziona pistone</button>
+              <div class="valve-header" style="border-left:3px solid var(--green)">
+                <div>
+                  <div class="valve-title" style="color:var(--green)">MVr — MID VALVE REBOUND</div>
+                  <div class="valve-sub">Valvola pistone rimbalzo · click LSR · Ap = area anulare</div>
                 </div>
-                <div class="fg c3">
-                  <div class="f"><label>D.rod (mm)</label><input type="number" id="mvr_drod" value="12" step="1" oninput="SIM.geom.mvr.drod=+this.value;schedSim()"></div>
-                  <div class="f"><label>D.valve (mm)</label><input type="number" id="mvr_dvalve" value="34" step="1" oninput="SIM.geom.mvr.dvalve=+this.value;schedSim()"></div>
-                  <div class="f"><label>r.port (mm)</label><input type="number" id="mvr_rport" value="6" step="0.5" oninput="SIM.geom.mvr.rport=+this.value;schedSim()"></div>
-                  <div class="f"><label>d.port (mm)</label><input type="number" id="mvr_dport" value="7" step="0.5" oninput="SIM.geom.mvr.dport=+this.value;schedSim()"></div>
-                  <div class="f"><label>w.port (mm)</label><input type="number" id="mvr_wport" value="12" step="0.5" oninput="SIM.geom.mvr.wport=+this.value;schedSim()"></div>
-                  <div class="f"><label>N.port</label><input type="number" id="mvr_nport" value="3" step="1" oninput="SIM.geom.mvr.nport=+this.value;schedSim()"></div>
-                </div>
-                <!-- Dual stelo SX/DX -->
-                <div id="geom-dx-wrap" style="display:none;margin-top:13px">
-                  <div style="font-size:10px;letter-spacing:1.5px;text-transform:uppercase;color:var(--purple);margin-bottom:9px">STELO DX (se diverso dal SX)</div>
-                  <div class="fg c3">
-                    <div class="f"><label>D.rod DX</label><input type="number" id="dx_drod" value="12" step="1" oninput="SIM.geomDx.drod=+this.value;schedSim()"></div>
-                    <div class="f"><label>D.valve DX</label><input type="number" id="dx_dvalve" value="34" step="1" oninput="SIM.geomDx.dvalve=+this.value;schedSim()"></div>
-                    <div class="f"><label>r.port DX</label><input type="number" id="dx_rport" value="6" step="0.5" oninput="SIM.geomDx.rport=+this.value;schedSim()"></div>
-                  </div>
-                  <div class="stw" style="margin-top:8px"><table class="stbl"><thead><tr><th>#</th><th>NxØ (mm)</th><th>ID.int</th><th>t (mm)</th><th></th></tr></thead>
-                    <tbody id="stb-mvr-dx"></tbody></table></div>
-                  <button class="addbtn" onclick="addShim('mvr','dx')">＋ aggiungi lamella DX</button>
+                <div style="display:flex;gap:7px;align-items:center">
+                  <button class="btn btn-sc btn-sm" onclick="openGeomModal('mvr')">⌬ DB pistone</button>
+                  <button class="btn btn-sc btn-sm" id="bl-lbl-mvr" onclick="saveBaseline()">📌 Baseline</button>
+                  <button class="btn btn-sc btn-sm" onclick="clearBaseline()">✕</button>
                 </div>
               </div>
-              <div class="rtab-content" id="rtc-mvr-1">
-                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
-                  <div style="font-size:10px;letter-spacing:1.5px;text-transform:uppercase;color:var(--green)">SHIM STACK MVr</div>
-                  <div style="display:flex;gap:7px">
-                    <button class="btn btn-sc btn-sm" onclick="SIM.shims.mvr=DEF_SHIMS();renderShimTable('mvr','sx');schedSim()">Reset</button>
-                    <button class="btn btn-sc btn-sm" onclick="saveBaseline()">📌 Baseline</button>
-                    <button class="btn btn-sc btn-sm" onclick="clearBaseline()">✕ Baseline</button>
+              <div class="step-block">
+                <div class="step-num">1</div>
+                <div class="step-content">
+                  <div class="step-title">GEOMETRIA PISTONE</div>
+                  <div class="fg c4" style="margin-bottom:6px">
+                    <div class="f"><label>D.rod</label><input type="number" id="mvr_drod" value="12" step="1" oninput="SIM.geom.mvr.drod=+this.value;schedSim()"><span class="unit">mm</span></div>
+                    <div class="f"><label>D.valve</label><input type="number" id="mvr_dvalve" value="34" step="1" oninput="SIM.geom.mvr.dvalve=+this.value;schedSim()"><span class="unit">mm</span></div>
+                    <div class="f"><label>r.port</label><input type="number" id="mvr_rport" value="6" step="0.5" oninput="SIM.geom.mvr.rport=+this.value;schedSim()"><span class="unit">mm</span></div>
+                    <div class="f"><label>d.port</label><input type="number" id="mvr_dport" value="7" step="0.5" oninput="SIM.geom.mvr.dport=+this.value;schedSim()"><span class="unit">mm</span></div>
+                    <div class="f"><label>w.port</label><input type="number" id="mvr_wport" value="12" step="0.5" oninput="SIM.geom.mvr.wport=+this.value;schedSim()"><span class="unit">mm</span></div>
+                    <div class="f"><label>N.port</label><input type="number" id="mvr_nport" value="3" step="1" oninput="SIM.geom.mvr.nport=+this.value;schedSim()"></div>
+                    <div class="f"><label>D.bleed</label><input type="number" id="mvr_dbleed" value="4.5" step="0.1" oninput="SIM.geom.mvr.dbleed=+this.value;schedSim()"><span class="unit">mm</span></div>
+                    <div class="f"><label>MAX clk</label><input type="number" id="mvr_max_clks" value="20" step="1" oninput="SIM.geom.mvr.max_clks=+this.value;schedSim()"></div>
+                  </div>
+                  <!-- Dual stelo -->
+                  <div id="dual-wrap">
+                    <label class="chk-item" style="margin-bottom:0">
+                      <input type="checkbox" id="dual-stelo" onchange="onDualChange()">
+                      <span class="chk-lbl" style="font-size:12px">Doppio stelo SX/DX separati</span>
+                    </label>
+                    <div id="geom-dx-wrap" style="display:none;margin-top:11px">
+                      <div class="fg c3">
+                        <div class="f"><label>D.rod DX</label><input type="number" id="dx_drod" value="12" step="1" oninput="SIM.geomDx.drod=+this.value;schedSim()"></div>
+                        <div class="f"><label>D.valve DX</label><input type="number" id="dx_dvalve" value="34" step="1" oninput="SIM.geomDx.dvalve=+this.value;schedSim()"></div>
+                        <div class="f"><label>r.port DX</label><input type="number" id="dx_rport" value="6" step="0.5" oninput="SIM.geomDx.rport=+this.value;schedSim()"></div>
+                      </div>
+                      <div class="stw" style="margin-top:8px"><table class="stbl"><thead><tr><th>#</th><th>NxØ</th><th>ID</th><th>t</th><th></th></tr></thead><tbody id="stb-mvr-dx"></tbody></table></div>
+                      <button class="addbtn" onclick="addShim('mvr','dx')">＋ lamella DX</button>
+                    </div>
                   </div>
                 </div>
-                <div class="stw"><table class="stbl"><thead><tr><th>#</th><th>NxØ (mm)</th><th>ID.int</th><th>t (mm)</th><th></th></tr></thead>
-                  <tbody id="stb-mvr-sx"></tbody></table></div>
-                <button class="addbtn" onclick="addShim('mvr','sx')">＋ aggiungi lamella</button>
               </div>
-              <div class="rtab-content" id="rtc-mvr-2">
-                <div class="chart-box" id="chart-mvr" style="height:280px;margin-bottom:11px">
-                  <div class="chart-empty">▶ Calcola</div></div>
-                <div class="vel-wrap">
-                  <div class="vel-row">
-                    <div style="font-size:11px;color:var(--txt2)">0.01</div>
+              <div class="step-block">
+                <div class="step-num">2</div>
+                <div class="step-content">
+                  <div class="step-title">SHIM STACK</div>
+                  <div style="display:grid;grid-template-columns:1fr 1fr;gap:13px;align-items:start">
+                    <div>
+                      <div class="stw"><table class="stbl"><thead><tr><th>#</th><th>NxØ</th><th>ID</th><th>t</th><th></th></tr></thead><tbody id="stb-mvr-sx"></tbody></table></div>
+                      <button class="addbtn" onclick="addShim('mvr','sx')">＋ lamella</button>
+                      <button class="btn btn-sc btn-sm" style="width:100%;margin-top:5px" onclick="SIM.shims.mvr=DEF_SHIMS();renderShimTable('mvr','sx');schedSim()">⟳ Reset</button>
+                    </div>
+                    <div>
+                      <div style="font-size:10px;letter-spacing:1px;text-transform:uppercase;color:var(--txt3);margin-bottom:5px">Profilo flessione <span style="color:var(--green)">@ F.max</span></div>
+                      <div id="shim-defl-mvr" style="background:var(--bg3);border:1px solid var(--line2);border-radius:6px">
+                        <div class="chart-empty" style="height:220px">▶ Calcola</div></div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div class="step-block">
+                <div class="step-num">3</div>
+                <div class="step-content">
+                  <div class="step-title">RISULTATI</div>
+                  <div style="display:grid;grid-template-columns:1fr 1fr;gap:11px;margin-bottom:11px">
+                    <div><div class="chart-lbl">Yport vs Fstack</div><div id="chart-yport-mvr" style="background:var(--bg3);border:1px solid var(--line2);border-radius:6px"></div></div>
+                    <div><div class="chart-lbl">Area flusso</div><div id="chart-area-mvr" style="background:var(--bg3);border:1px solid var(--line2);border-radius:6px"></div></div>
+                  </div>
+                  <div class="vel-strip">
+                    <span style="font-size:11px;color:var(--txt2);white-space:nowrap">Cursore U:</span>
                     <input type="range" id="vel-range-mvr" min="0" max="100" value="50" oninput="document.getElementById('vel-range').value=this.value;updateVelSlider()">
-                    <div class="vel-out"><div class="v" id="vel-val-mvr">3.00</div><div class="u">m/s</div></div>
+                    <div class="vel-out-sm"><span id="vel-val-mvr">3.00</span> <span style="font-size:10px;color:var(--txt3)">m/s</span></div>
                   </div>
+                  <div class="chart-lbl" style="margin-top:9px">Forza smorzamento</div>
+                  <div id="chart-damp-mvr" style="background:var(--bg3);border:1px solid var(--line2);border-radius:6px;margin-bottom:9px"></div>
+                  <div class="chart-lbl">Coefficiente C</div>
+                  <div id="chart-coeff-mvr" style="background:var(--bg3);border:1px solid var(--line2);border-radius:6px;margin-bottom:11px"></div>
+                  <div class="kpi-grid c3 c6" id="vel-kpi-mvr"></div>
                 </div>
-                <div class="kpi-grid c3" id="vel-readouts-mvr" style="margin-top:10px"></div>
-                <div style="margin-top:11px" id="chart-stack-mvr"></div>
-              </div>
-              <div class="rtab-content" id="rtc-mvr-3">
-                <div style="overflow-x:auto"><table class="dt">
-                  <thead><tr><th>U.rod</th><th>U.Sx</th><th>U.Dx</th><th>G.valve</th><th>F.stack</th><th>F.setting</th><th>P (kPa)</th><th>Y.port</th><th>C</th></tr></thead>
-                  <tbody id="tbody-mvr"></tbody></table></div>
               </div>
             </div>
           </div><!-- /vp-mvr -->
@@ -536,30 +614,41 @@
           <!-- ── VP ALL (Sommario) ── -->
           <div class="vpanel" id="vp-all">
             <div class="rbody">
-              <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:13px;flex-wrap:wrap;gap:9px">
-                <div style="font-size:10px;letter-spacing:2px;text-transform:uppercase;color:var(--gold);font-weight:600">★ SOMMARIO — Somma BVc+MVc+MVr</div>
-              </div>
-              <div id="cav-summary"></div>
-              <div class="chart-box" id="chart-all" style="height:300px;margin-bottom:11px">
-                <div class="chart-empty">Calcola le tre valvole prima</div></div>
-              <div style="font-size:10px;letter-spacing:1.5px;text-transform:uppercase;color:var(--blue);margin:13px 0 7px;font-weight:600">PRESSIONI — Cavitazione</div>
-              <div class="chart-box" id="chart-press-all" style="height:200px;margin-bottom:11px">
-                <div class="chart-empty">Imposta pressurizzazione</div></div>
-              <div style="font-size:10px;letter-spacing:1.5px;text-transform:uppercase;color:var(--txt2);margin:13px 0 7px;font-weight:600">FORZE AL CURSORE</div>
-              <div class="vel-wrap" style="margin-bottom:10px">
-                <div class="vel-row">
-                  <div style="font-size:11px;color:var(--txt2)">0.01</div>
-                  <input type="range" id="vel-range-all" min="0" max="100" value="50"
-                    oninput="document.getElementById('vel-range').value=this.value;updateVelSlider()">
-                  <div class="vel-out"><div class="v" id="vel-val-all">3.00</div><div class="u">m/s</div></div>
+              <div class="valve-header" style="border-left:3px solid var(--gold)">
+                <div>
+                  <div class="valve-title" style="color:var(--gold)">★ SOMMARIO — Analisi completa</div>
+                  <div class="valve-sub">BVc + MVc (compressione totale) · MVr (rimbalzo) · pressioni · cavitazione</div>
                 </div>
               </div>
-              <div class="kpi-grid c3" id="vel-readouts-all" style="margin-bottom:13px"></div>
-              <!-- Stack BVc visualizer -->
-              <div style="font-size:10px;letter-spacing:1.5px;text-transform:uppercase;color:var(--txt3);margin:11px 0 7px">STACK BVc</div>
-              <div id="chart-stack-bvc" style="margin-bottom:13px"></div>
+              <div id="cav-summary"></div>
+
+              <!-- Damping totale compressione + rimbalzo -->
+              <div style="font-size:10px;letter-spacing:1.5px;text-transform:uppercase;color:var(--txt3);margin:13px 0 6px;font-weight:600">FORZA SMORZAMENTO TOTALE</div>
+              <div id="chart-all" style="background:var(--bg3);border:1px solid var(--line2);border-radius:6px;margin-bottom:9px">
+                <div class="chart-empty" style="height:220px">Calcola prima BVc, MVc e MVr</div></div>
+
+              <!-- Coefficiente totale -->
+              <div class="chart-lbl">Coefficiente totale</div>
+              <div id="chart-coeff-all" style="background:var(--bg3);border:1px solid var(--line2);border-radius:6px;margin-bottom:13px">
+                <div class="chart-empty" style="height:160px"></div></div>
+
+              <!-- Pressioni cavitazione -->
+              <div style="font-size:10px;letter-spacing:1.5px;text-transform:uppercase;color:var(--blue);margin:0 0 6px;font-weight:600">PRESSIONI CAMERE — Soglia cavitazione</div>
+              <div id="chart-press-all" style="background:var(--bg3);border:1px solid var(--line2);border-radius:6px;margin-bottom:13px">
+                <div class="chart-empty" style="height:180px">Imposta pressurizzazione nel pannello sinistro</div></div>
+
+              <!-- Cursore + KPI -->
+              <div class="vel-strip">
+                <span style="font-size:11px;color:var(--txt2);white-space:nowrap">Cursore U:</span>
+                <input type="range" id="vel-range-all" min="0" max="100" value="50" oninput="document.getElementById('vel-range').value=this.value;updateVelSlider()">
+                <div class="vel-out-sm"><span id="vel-val-all">3.00</span> <span style="font-size:10px;color:var(--txt3)">m/s</span></div>
+              </div>
+              <div class="kpi-grid c3 c6" id="vel-kpi-all" style="margin-top:11px"></div>
             </div>
           </div><!-- /vp-all -->
+
+
+
 
         </div><!-- /sim-right -->
       </div><!-- /sim-root -->

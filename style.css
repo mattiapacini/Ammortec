@@ -376,3 +376,35 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;heigh
   .recap-block{border:1px solid #ccc;background:#f9f9f9;break-inside:avoid}
   .recap-key{color:#555}
 }
+
+/* ══ SIM v7.1 — nuovi elementi ══ */
+.valve-header{display:flex;align-items:flex-start;justify-content:space-between;gap:13px;padding:12px 16px;background:var(--bg2);border-bottom:1px solid var(--line);margin-bottom:0;flex-wrap:wrap;flex-shrink:0}
+.valve-title{font-family:var(--fn);font-size:20px;letter-spacing:2px;line-height:1.1}
+.valve-sub{font-size:11px;color:var(--txt3);margin-top:3px;line-height:1.4}
+
+.step-block{display:flex;gap:0;border-bottom:1px solid var(--line);padding:15px 18px}
+.step-num{width:24px;height:24px;border-radius:50%;background:var(--bg3);border:1px solid var(--line2);color:var(--txt3);font-family:var(--fm);font-size:11px;display:flex;align-items:center;justify-content:center;flex-shrink:0;margin-right:13px;margin-top:1px}
+.step-content{flex:1;min-width:0}
+.step-title{font-size:10px;letter-spacing:2px;text-transform:uppercase;color:var(--txt3);font-weight:600;margin-bottom:10px}
+
+.chart-lbl{font-size:10px;letter-spacing:1.5px;text-transform:uppercase;color:var(--txt3);font-weight:600;margin-bottom:5px}
+
+.vel-strip{display:grid;grid-template-columns:80px 1fr 70px;align-items:center;gap:10px;background:var(--bg2);border:1px solid var(--line);border-radius:6px;padding:8px 13px;margin-top:5px}
+.vel-out-sm{background:var(--bg3);border:1px solid var(--line2);border-radius:4px;padding:4px 8px;text-align:center;font-family:var(--fm);font-size:15px;color:var(--gold)}
+
+.kpi-grid.c6{grid-template-columns:repeat(6,1fr)}
+@media(max-width:900px){.kpi-grid.c6{grid-template-columns:repeat(3,1fr)}}
+
+.f{position:relative}
+.f .unit{position:absolute;right:7px;top:50%;transform:translateY(-50%);font-size:10px;color:var(--txt3);pointer-events:none;margin-top:9px}
+
+/* vtab con sottotitolo */
+.vtab{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.2;padding:8px 6px}
+
+/* Vpanel scroll */
+.vpanel{flex:1;overflow-y:auto;overflow-x:hidden;display:none;flex-direction:column}
+.vpanel.on{display:flex}
+.vpanel .rbody{padding:0;flex:1}
+
+/* Step block ultimo senza bordo */
+.vpanel .step-block:last-child{border-bottom:none}
