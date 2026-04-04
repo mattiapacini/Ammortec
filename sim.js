@@ -297,38 +297,74 @@ function calcCurve(valve, geom, shims_calc, regs, oil, umax, npts){
 }
 
 // ─── Calcolo profilo flessione lamelle ───
-// Restituisce array di profili [{force_kgf, shims:[{d,y}]}]
-// usando approssimazione viga a sbalzo anulare
+// Modello: piastra anulare con carico distribuito su r.port, incastro al raggio interno (clamp)
+// Formula Roark: y(r) = q*a⁴/(64*D) * f(r/a) dove D = E*t³/(12*(1-ν²))
+// Per stack: ogni lamella è caricata dalla forza trasmessa da quella sopra
+// Restituisce array di profili [{force_kgf, shims:[{d,t,n,id_int, y_edge_mm, y_profile:[{r,y}]}]}]
 function calcShimDeflection(shims_calc, geom, pts){
-  const profiles = [];
-  const F_steps = [0, 0.25, 0.5, 0.75, 1.0];
-  const F_max = pts.length ? pts[pts.length-1].fc : 100;
   const E = 206e9, nu = 0.3;
-  const rp = geom.rport, dp = geom.dport;
-  // Raggio di applicazione pressione = r_port (mm)
-  const r_load = rp;
+  const rp_mm = geom.rport;      // raggio interno carico (mm)
+  const F_max_kgf = pts.length ? pts[Math.floor(pts.length*0.6)].fc : 50;  // usa ~60% Fmax per display
 
-  F_steps.forEach(frac=>{
-    const Fappl = frac*F_max;  // kgf
-    const profile = [];
-    // Ogni lamella: deflection al bordo esterno
-    // y_edge = F·r³/(3EI) dove r = r_outer e I = π(ro⁴-ri⁴)/4
-    shims_calc.forEach((s,idx)=>{
-      const ro = s.d/2*1e-3;   // m
-      const ri = (s.id_int||6)/2*1e-3;
-      if(ro<=0||s.t<=0) return;
-      const I = Math.PI*(ro**4-ri**4)/4;
-      const t = s.t*1e-3;
-      const EI = E*t**3/(12*(1-nu*nu));
-      // Deflessione al bordo: y = F_per_shim * (r_port)² / (EI * C)
-      // C = coefficiente dipendente dal rapporto ri/ro
-      const r_eff = r_load*1e-3;
-      const F_N = (Fappl*9.81) / Math.max(shims_calc.length,1);
-      const y_mm = (F_N * r_eff**2) / (2*Math.PI*EI*1e3 + 1e-10) * s.n * 0.02;
-      profile.push({d:s.d, y: Math.min(y_mm, s.d*0.05), n:s.n, t:s.t});
+  // Passi di forza: 0, 25%, 50%, 75%, 100% di F_max_display
+  const F_steps = [0, 0.25, 0.5, 0.75, 1.0].map(f=>f*F_max_kgf);
+
+  // Calcola rigidità stack cumulativa
+  const shimsSorted = [...shims_calc].sort((a,b)=>b.d-a.d); // dalla più grande alla più piccola
+
+  const profiles = F_steps.map(F_kgf=>{
+    const F_N = F_kgf * 9.80665;  // Newton totali sulla valvola
+
+    // Calcola deflessione cumulativa per ogni lamella
+    // La lamella #1 (più grande) riceve la pressione, le altre la scaricano
+    let cumY = 0;  // deflessione accumulata dalle lamelle più grandi
+    const shimData = shimsSorted.map((s, idx)=>{
+      const ro = s.d / 2;          // mm raggio esterno
+      const ri = (s.id_int||6)/2;  // mm raggio interno (clamp)
+      const t  = s.t;              // mm spessore
+      if(ro<=0||t<=0) return {d:s.d,t,n:s.n,id_int:s.id_int||6,y_edge:0,y_profile:[]};
+
+      // Solo le lamelle che coprono la porta contribuiscono alla flessione
+      const active = ro > rp_mm * 0.9;
+      if(!active) return {d:s.d,t,n:s.n,id_int:s.id_int||6,y_edge:cumY,y_profile:[]};
+
+      // Rigidità flessionale piastra anulare
+      const D = E * (t*1e-3)**3 / (12*(1-nu**2));  // N·m
+
+      // Forza su questa lamella = totale / N_shims_attivi (approssimazione)
+      const n_active = shimsSorted.filter(x=>x.d/2 > rp_mm*0.9).length || 1;
+      const F_shim = F_N / n_active * s.n;
+
+      // y_edge: deflessione al bordo esterno (raggio ro)
+      // Approx viga a sbalzo circolare caricata al raggio a=rp_mm, incastrata a ri
+      const a  = rp_mm * 1e-3;  // m, raggio carico
+      const b  = ri * 1e-3;     // m, raggio incastro
+      const r0 = ro * 1e-3;     // m, raggio esterno (libero)
+      // Formula semplificata per piastra anulare:
+      const y_m = F_shim * a**2 / (4*Math.PI*D) * (
+        Math.log(a/Math.max(b,a*0.1)) +
+        (a**2 - r0**2)/(2*a**2) * (1 - 2*Math.log(a/Math.max(r0,a*0.01)))
+      );
+      const y_mm = Math.abs(y_m) * 1000; // mm
+
+      // Profilo radiale: campiona da ri a ro
+      const npts_r = 12;
+      const y_profile = [];
+      for(let k=0;k<=npts_r;k++){
+        const r = ri + (ro-ri)*k/npts_r;  // mm
+        const r_m = r*1e-3;
+        // Interpolazione lineare semplificata: y varia da 0 (al clamp) a y_mm (al bordo porto)
+        const y_r = y_mm * Math.max(0, (r_m-b)) / Math.max(a-b, 1e-6);
+        y_profile.push({r, y: Math.min(y_r, y_mm*2)});
+      }
+
+      cumY += y_mm;
+      return {d:s.d, t, n:s.n, id_int:s.id_int||6, y_edge:cumY, y_profile};
     });
-    profiles.push({force:Fappl, shims:profile});
+
+    return {force:F_kgf, shims:shimData};
   });
+
   return profiles;
 }
 
@@ -521,7 +557,8 @@ function setValveTab(tab){
   const panel=document.getElementById(`vp-${tab}`);
   if(btn)btn.classList.add('on');
   if(panel)panel.classList.add('on');
-  if(tab!=='all') renderValvePanel(tab);
+  if(tab==='compare') renderCompareTab();
+  else if(tab!=='all') renderValvePanel(tab);
   else renderAllTab();
 }
 
@@ -638,64 +675,126 @@ function svgGrid(W,H,pl,nx,ny,xmax,ymax){
   return {g,lx,ly};
 }
 
-// ─── 1. Shim deflection profile ───
+// ─── 1. Shim deflection — vista laterale amplificata 20x ───
+// Ogni lamella = rettangolo con spessore reale + curva di flessione colorata
 function drawShimDeflection(elId, shimPts, geom, col){
-  const el=document.getElementById(elId); if(!el||!shimPts?.length)return;
-  const W=el.clientWidth||300, H=220;
-  // Ogni profilo è una curva a gradini radiali
-  // X = raggio shim (mm), Y = deflection (mm)
-  const allShims=shimPts[shimPts.length-1]?.shims||[];
-  if(!allShims.length){el.innerHTML='<div class="chart-empty" style="height:220px">Nessuna lamella</div>';return;}
-  const maxR=Math.max(...allShims.map(s=>s.d/2))*1.05;
-  const maxY=Math.max(...shimPts.flatMap(p=>p.shims.map(s=>s.y)))*1.15||0.5;
-  const pl={t:10,r:12,b:28,l:40}, cW=W-pl.l-pl.r, cH=H-pl.t-pl.b;
-  const sx=r=>pl.l+(r/maxR)*cW, sy=y=>pl.t+cH-(y/maxY)*cH;
+  const el = document.getElementById(elId);
+  if(!el) return;
 
-  const colors=['rgba(232,69,60,.25)','rgba(232,69,60,.45)','rgba(232,69,60,.65)','rgba(232,69,60,.82)','var(--acc)'];
-  // Linee griglia porto
+  // Usa l'ultimo profilo (forza massima ~60%)
+  const lastProfile = shimPts?.[shimPts.length-1];
+  const shims = lastProfile?.shims?.filter(s=>s.d>0&&s.t>0) || [];
+  if(!shims.length){
+    el.innerHTML='<div class="chart-empty" style="height:300px">Inserisci lo shim stack</div>';
+    return;
+  }
+
+  const AMP = 20;
+  const W = Math.max(el.clientWidth||0, el.parentElement?.clientWidth||0, el.closest('.step-content')?.clientWidth||0)||400;
+  const H = 300;
+  const pl = {t:26, r:18, b:38, l:52};
+  const cW = W-pl.l-pl.r, cH = H-pl.t-pl.b;
+
+  // Costruisce stack dal basso: lamelle ordinate per diametro decrescente
+  const sortedShims = [...shims].sort((a,b)=>b.d-a.d);
+  let zCursor = 0;
+  const shimStack = sortedShims.map(s=>{ const z0=zCursor; zCursor+=s.t; return {...s,z0}; });
+  const totalThick = zCursor;
+
+  // Range Y: spessore totale + deflessione amplificata max
+  const maxDeflAmp = Math.max(...shims.map(s=>(s.y_edge||0)*AMP), totalThick*0.3);
+  const yRange = totalThick + maxDeflAmp * 1.5;
+  const maxR = Math.max(...shims.map(s=>s.d/2)) * 1.06;
+
+  const sx = r => pl.l + (r/maxR)*cW;
+  const sy = z => pl.t + cH - (z/yRange)*cH;
+
+  const palette = [
+    '#e8453c','#ff6b35','#f0a030','#d4c840','#7dc83c',
+    '#29c97a','#2ac8c0','#3b8eea','#7060e8','#c060d0',
+    '#e060a0','#ff8060','#60d0a0','#60a8ff'
+  ];
+
+  let svg = '';
+
+  // Linee guida verticali
   const rp=geom.rport, dp=geom.dport;
-  const portLines=`
-    ${svgLine(sx(rp),pl.t,sx(rp),pl.t+cH,'rgba(59,142,234,.3)',1,'3,3')}
-    ${svgLine(sx(rp+dp),pl.t,sx(rp+dp),pl.t+cH,'rgba(59,142,234,.2)',1,'3,3')}
-    <text x="${sx(rp+dp/2).toFixed(1)}" y="${pl.t+10}" text-anchor="middle" fill="rgba(59,142,234,.6)" font-size="8">porto</text>`;
+  const ri_cl = (shims[0]?.id_int||6)/2;
+  [[ri_cl,'rgba(255,255,255,.15)','clamp'],
+   [rp,   'rgba(59,142,234,.45)', 'r.port'],
+   [rp+dp,'rgba(59,142,234,.22)', '+d.port']
+  ].forEach(([r,c,lbl])=>{
+    svg += `<line x1="${sx(r).toFixed(1)}" y1="${pl.t}" x2="${sx(r).toFixed(1)}" y2="${pl.t+cH}" stroke="${c}" stroke-width="1" stroke-dasharray="3,3"/>`;
+    svg += `<text x="${sx(r).toFixed(1)}" y="${pl.t-6}" text-anchor="middle" fill="${c}" font-size="9" font-family="JetBrains Mono,monospace">${lbl}</text>`;
+  });
 
-  let paths='';
-  shimPts.forEach((profile,pi)=>{
-    if(!profile.shims.length)return;
-    // Profilo a gradini: per ogni lamella disegna un segmento orizzontale + salto
-    let d=`M${sx(0).toFixed(1)},${sy(0).toFixed(1)}`;
-    let prevY=0;
-    // Ordina per raggio decrescente (come nello stack reale)
-    const sorted=[...profile.shims].sort((a,b)=>b.d-a.d);
-    sorted.forEach(s=>{
-      const r_in=s.id_int/2||3, r_out=s.d/2;
-      const y=s.y;
-      // Salto verticale al raggio interno
-      d+=`L${sx(r_in).toFixed(1)},${sy(prevY).toFixed(1)}`;
-      d+=`L${sx(r_in).toFixed(1)},${sy(y).toFixed(1)}`;
-      // Linea orizzontale fino al raggio esterno
-      d+=`L${sx(r_out).toFixed(1)},${sy(y).toFixed(1)}`;
-      prevY=y;
+  // Linea base (z=0)
+  svg += `<line x1="${pl.l}" y1="${sy(0).toFixed(1)}" x2="${pl.l+cW}" y2="${sy(0).toFixed(1)}" stroke="rgba(255,255,255,.1)" stroke-width="1"/>`;
+
+  // Disegna ogni lamella
+  shimStack.forEach((s,idx)=>{
+    const c = palette[idx % palette.length];
+    const x1=sx(s.id_int/2||6), x2=sx(s.d/2);
+    const yt=sy(s.z0+s.t), yb=sy(s.z0);
+    const rh = Math.max(Math.abs(yb-yt), 2);
+
+    // Corpo lamella (rettangolo con spessore reale)
+    svg += `<rect x="${x1.toFixed(1)}" y="${yt.toFixed(1)}" width="${(x2-x1).toFixed(1)}" height="${rh.toFixed(1)}" fill="${c}" opacity="0.22" rx="0"/>`;
+    // Bordo superiore
+    svg += `<line x1="${x1.toFixed(1)}" y1="${yt.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${yt.toFixed(1)}" stroke="${c}" stroke-width="2" opacity="0.7"/>`;
+    // Bordo inferiore
+    svg += `<line x1="${x1.toFixed(1)}" y1="${yb.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${yb.toFixed(1)}" stroke="${c}" stroke-width="1" opacity="0.35"/>`;
+
+    // Curva di flessione amplificata
+    const prof = s.y_profile||[];
+    if(prof.length>=2 && s.y_edge>0){
+      const pts_d = prof.map(pt=>({
+        x: sx(pt.r),
+        y: sy(s.z0 + s.t + pt.y*AMP)  // flessione verso l'alto
+      }));
+      const path = pts_d.map((p,i)=>(i?'L':'M')+p.x.toFixed(1)+','+p.y.toFixed(1)).join('');
+      svg += `<path d="${path}" fill="none" stroke="${c}" stroke-width="2.5" stroke-linecap="round" opacity="0.95"/>`;
+      // Punto al bordo portuale
+      const borderPt = pts_d[Math.round(pts_d.length*0.5)];
+      if(borderPt) svg+=`<circle cx="${borderPt.x.toFixed(1)}" cy="${borderPt.y.toFixed(1)}" r="3" fill="${c}" opacity="0.9"/>`;
+    }
+
+    // Label ø se c'è spazio
+    if(x2-x1>20){
+      svg+=`<text x="${((x1+x2)/2).toFixed(1)}" y="${(yt-3).toFixed(1)}" text-anchor="middle" fill="${c}" font-size="9.5" font-family="JetBrains Mono,monospace" opacity="0.85">ø${s.d}×${s.t}</text>`;
+    }
+  });
+
+  // Profili intermedi (forze 25%,50%,75%) — linee sottili trasparenti
+  shimPts.slice(1,-1).forEach((prof,pi)=>{
+    shimStack.forEach((s,idx)=>{
+      const pd=prof.shims.find(x=>x.d===s.d);
+      if(!pd||!pd.y_profile?.length||!pd.y_edge) return;
+      const c=palette[idx%palette.length];
+      const alpha=0.12+pi*0.08;
+      const pts_i=pd.y_profile.map(pt=>({x:sx(pt.r),y:sy(s.z0+s.t+pt.y*AMP)}));
+      const path=pts_i.map((p,i)=>(i?'L':'M')+p.x.toFixed(1)+','+p.y.toFixed(1)).join('');
+      svg+=`<path d="${path}" fill="none" stroke="${c}" stroke-width="1" opacity="${alpha}"/>`;
     });
-    paths+=`<path d="${d}" fill="none" stroke="${colors[pi]}" stroke-width="${pi===shimPts.length-1?2:1}" stroke-linecap="round"/>`;
   });
 
-  // Labels assi
-  let labX='',labY='';
-  [0,maxR/4,maxR/2,3*maxR/4,maxR].forEach(r=>{
-    labX+=`<text x="${sx(r).toFixed(1)}" y="${H-2}" text-anchor="middle" fill="var(--txt3)" font-size="8" font-family="JetBrains Mono,monospace">${r.toFixed(0)}</text>`;
+  // Assi
+  svg+=`<line x1="${pl.l}" y1="${pl.t+cH}" x2="${pl.l+cW}" y2="${pl.t+cH}" stroke="var(--line2)" stroke-width="1"/>`;
+  svg+=`<line x1="${pl.l}" y1="${pl.t}" x2="${pl.l}" y2="${pl.t+cH}" stroke="var(--line2)" stroke-width="1"/>`;
+
+  [0,maxR*0.25,maxR*0.5,maxR*0.75,maxR].forEach(r=>{
+    svg+=`<text x="${sx(r).toFixed(1)}" y="${H-4}" text-anchor="middle" fill="var(--txt3)" font-size="10" font-family="JetBrains Mono,monospace">${r.toFixed(0)}</text>`;
   });
-  [0,maxY/2,maxY].forEach(y=>{
-    labY+=`<text x="${(pl.l-3).toFixed(1)}" y="${(sy(y)+3).toFixed(1)}" text-anchor="end" fill="var(--txt3)" font-size="8" font-family="JetBrains Mono,monospace">${y.toFixed(2)}</text>`;
+  [0,totalThick*0.5,totalThick].forEach(z=>{
+    svg+=`<text x="${(pl.l-4).toFixed(1)}" y="${(sy(z)+4).toFixed(1)}" text-anchor="end" fill="var(--txt3)" font-size="10" font-family="JetBrains Mono,monospace">${z.toFixed(2)}</text>`;
   });
 
-  el.innerHTML=`<svg width="100%" height="${H}" viewBox="0 0 ${W} ${H}">
-    ${svgLine(pl.l,pl.t,pl.l,pl.t+cH,'var(--line2)',1)}
-    ${svgLine(pl.l,pl.t+cH,W-pl.r,pl.t+cH,'var(--line2)',1)}
-    ${portLines}${paths}${labX}${labY}
-    <text x="${(pl.l+cW/2).toFixed(1)}" y="${H-1}" text-anchor="middle" fill="var(--txt3)" font-size="8">Raggio [mm]</text>
-    <text x="7" y="${(pl.t+cH/2).toFixed(1)}" text-anchor="middle" fill="var(--txt3)" font-size="8" transform="rotate(-90,7,${pl.t+cH/2})">Flex [mm]</text>
-  </svg>`;
+  svg+=`<text x="${(pl.l+cW/2).toFixed(1)}" y="${H}" text-anchor="middle" fill="var(--txt3)" font-size="10">Raggio [mm]</text>`;
+  svg+=`<text x="10" y="${(pl.t+cH/2).toFixed(1)}" text-anchor="middle" fill="var(--txt3)" font-size="10" transform="rotate(-90,10,${(pl.t+cH/2).toFixed(1)})">Z [mm]</text>`;
+  svg+=`<text x="${(pl.l+cW-2).toFixed(1)}" y="${pl.t+11}" text-anchor="end" fill="rgba(255,255,255,.25)" font-size="10">flex ×${AMP}</text>`;
+  svg+=`<text x="${(pl.l+8).toFixed(1)}" y="${pl.t+11}" fill="${col}" font-size="11" font-weight="600">F≈${lastProfile?.force?.toFixed(0)||'—'} kgf</text>`;
+
+  el.innerHTML=`<svg width="100%" height="${H}" viewBox="0 0 ${W} ${H}">${svg}</svg>`;
 }
 
 // ─── 2. Yport vs Fstack ───
@@ -756,25 +855,18 @@ function drawDampingChart(elId, pts, col, blPts){
   const sy=f=>pl.t+(H-pl.t-pl.b)*(1-f/maxF);
   const {g,lx,ly}=svgGrid(W,H,pl,5,4,maxU,maxF);
 
-  // Marker velocità cursore
-  const Uc=SIM.lastVelU;
-  const fc=interpPts(pts,Uc,'fc');
-  const mx=sx(Uc), my=sy(fc);
-  const marker=`
-    ${svgLine(mx,pl.t,mx,H-pl.b,'var(--gold)',1,'3,3')}
-    <circle cx="${mx.toFixed(1)}" cy="${my.toFixed(1)}" r="5" fill="var(--gold)" opacity=".9"/>
-    <text x="${(mx+7).toFixed(1)}" y="${(my-4).toFixed(1)}" fill="var(--gold)" font-size="10" font-family="JetBrains Mono,monospace">${fc.toFixed(0)} kgf</text>`;
-
   const blPath=blPts?svgPath(blPts,sx,sy,'fc','var(--gold)',1.5,'8,4'):'';
   el.innerHTML=`<svg width="100%" height="${H}" viewBox="0 0 ${W} ${H}">
     ${g}${lx}${ly}
     ${svgPath(pts,sx,sy,'fw','rgba(92,104,128,.5)',1.5,'5,3')}
     ${svgPath(pts,sx,sy,'fcs','rgba(92,104,128,.7)',1.5,'3,4')}
     ${svgPath(pts,sx,sy,'fc',col,'',2.5)}
-    ${blPath}${marker}
+    ${blPath}
     <text x="${(W/2).toFixed(1)}" y="${H-1}" text-anchor="middle" fill="var(--txt3)" font-size="9">Velocità [m/s]</text>
     <text x="8" y="${(H/2).toFixed(1)}" text-anchor="middle" fill="var(--txt3)" font-size="9" transform="rotate(-90,8,${(H/2).toFixed(1)})">Forza [kgf]</text>
   </svg>`;
+  // Aggiunge il marker come layer separato (aggiornato dallo slider senza ridisegno)
+  _updateDampMarker(elId, pts, col);
 }
 
 // ─── 5. Coefficiente smorzamento ───
@@ -795,51 +887,133 @@ function drawCoeffChart(elId, pts, col){
   </svg>`;
 }
 
-// ─── KPI al cursore ───
+// ─── Slider velocità — logaritmico 0.01→umax ───
+// Il range va da 0→100, mappa su log(0.01)→log(umax)
+function velSliderToU(val, umax){
+  const pct = parseInt(val)/100;
+  return 0.01 * Math.exp(pct * Math.log(umax/0.01));
+}
+function velUToSlider(U, umax){
+  return Math.round(Math.log(U/0.01) / Math.log(umax/0.01) * 100);
+}
+
+function updateVelSlider(){
+  const r = document.getElementById('vel-range'); if(!r) return;
+  SIM.lastVelU = velSliderToU(r.value, SIM.umax||10);
+
+  // Sincronizza tutti gli slider e i display
+  ['','bvc','mvc','mvr','all'].forEach(s=>{
+    const ri = document.getElementById('vel-range'+(s?'-'+s:''));
+    const vi = document.getElementById('vel-val'+(s?'-'+s:''));
+    if(ri && ri!==r) ri.value = r.value;
+    if(vi) vi.textContent = SIM.lastVelU.toFixed(2);
+  });
+
+  // Aggiorna preset buttons attivi
+  document.querySelectorAll('.vel-preset').forEach(btn=>{
+    const v = parseFloat(btn.dataset.v);
+    btn.classList.toggle('on', Math.abs(v - SIM.lastVelU) < v*0.15);
+  });
+
+  _refreshVelDisplay();
+}
+
+function setVelPreset(v){
+  SIM.lastVelU = v;
+  const sliderVal = velUToSlider(v, SIM.umax||10);
+  ['','bvc','mvc','mvr','all'].forEach(s=>{
+    const ri = document.getElementById('vel-range'+(s?'-'+s:''));
+    const vi = document.getElementById('vel-val'+(s?'-'+s:''));
+    if(ri) ri.value = sliderVal;
+    if(vi) vi.textContent = v.toFixed(2);
+  });
+  document.querySelectorAll('.vel-preset').forEach(btn=>{
+    btn.classList.toggle('on', Math.abs(parseFloat(btn.dataset.v)-v)<0.01);
+  });
+  _refreshVelDisplay();
+}
+
+function _refreshVelDisplay(){
+  const tab = SIM.activeTab;
+  if(tab==='compare'){ renderCompareCharts(); return; }
+
+  if(tab==='all'){
+    const {bvc,mvc,mvr}=SIM.results; if(!bvc||!mvc||!mvr) return;
+    const pC=bvc.pts.map((p,i)=>({...p,
+      fc:p.fc+(mvc.pts[i]?.fc||0), fw:p.fw+(mvc.pts[i]?.fw||0),
+      fcs:p.fcs+(mvc.pts[i]?.fcs||0), C:(p.fc+(mvc.pts[i]?.fc||0))/p.U
+    }));
+    updateVelKPI('vel-kpi-all', pC);
+    // Aggiorna solo il marker nei grafici all
+    _updateDampMarker('chart-all', pC, 'var(--gold)');
+    return;
+  }
+
+  const res=SIM.results[tab]; if(!res) return;
+  const colMap={bvc:'var(--acc)',mvc:'var(--blue)',mvr:'var(--green)'};
+  const col = colMap[tab];
+  updateVelKPI(`vel-kpi-${tab}`, res.pts);
+  // Aggiorna solo il marker senza ridisegnare
+  _updateDampMarker(`chart-damp-${tab}`, res.pts, col);
+}
+
+// Aggiorna solo il gruppo marker nel grafico damping (evita ridisegno completo)
+function _updateDampMarker(chartId, pts, col){
+  const svg = document.querySelector(`#${chartId} svg`); if(!svg) return;
+  // Rimuovi vecchio marker
+  svg.querySelectorAll('.vel-marker').forEach(e=>e.remove());
+  // Calcola nuovo
+  const W=parseInt(svg.getAttribute('viewBox')?.split(' ')[2])||580;
+  const H=parseInt(svg.getAttribute('viewBox')?.split(' ')[3])||220;
+  const pl={t:12,r:16,b:30,l:52};
+  const cW=W-pl.l-pl.r, cH=H-pl.t-pl.b;
+  const maxU=Math.max(...pts.map(p=>p.U));
+  const maxF=Math.max(...pts.map(p=>p.fcs))*1.08;
+  const sx=u=>pl.l+(u/maxU)*cW;
+  const sy=f=>pl.t+cH-(f/maxF)*cH;
+  const U=SIM.lastVelU, fc=interpPts(pts,U,'fc');
+  const mx=sx(U), my=sy(fc);
+  // Crea nuovo gruppo marker
+  const ns='http://www.w3.org/2000/svg';
+  const g=document.createElementNS(ns,'g'); g.classList.add('vel-marker');
+  const line=document.createElementNS(ns,'line');
+  line.setAttribute('x1',mx); line.setAttribute('x2',mx);
+  line.setAttribute('y1',pl.t); line.setAttribute('y2',pl.t+cH);
+  line.setAttribute('stroke','var(--gold)'); line.setAttribute('stroke-width','1');
+  line.setAttribute('opacity','.5'); line.setAttribute('stroke-dasharray','3,3');
+  const circ=document.createElementNS(ns,'circle');
+  circ.setAttribute('cx',mx); circ.setAttribute('cy',my);
+  circ.setAttribute('r','5'); circ.setAttribute('fill','var(--gold)');
+  const txt=document.createElementNS(ns,'text');
+  txt.setAttribute('x',mx+8); txt.setAttribute('y',my-5);
+  txt.setAttribute('fill','var(--gold)'); txt.setAttribute('font-size','11');
+  txt.setAttribute('font-family','JetBrains Mono,monospace');
+  txt.textContent=`${fc.toFixed(0)} kgf`;
+  g.append(line,circ,txt); svg.appendChild(g);
+}
+
+// ─── KPI al cursore con U corrente ───
 function updateVelKPI(elId, pts){
-  const el=document.getElementById(elId); if(!el)return;
+  const el=document.getElementById(elId); if(!el) return;
   const U=SIM.lastVelU;
   const fc=interpPts(pts,U,'fc'), fw=interpPts(pts,U,'fw'), fcs=interpPts(pts,U,'fcs');
   const C=interpPts(pts,U,'C'), Yp=interpPts(pts,U,'Yport'), Ac=interpPts(pts,U,'Aclk');
-  el.innerHTML=[
-    {l:'F setting',v:fc.toFixed(1),u:'kgf',c:'var(--acc)'},
-    {l:'F wide open',v:fw.toFixed(1),u:'kgf',c:'var(--txt2)'},
-    {l:'F chiuso',v:fcs.toFixed(1),u:'kgf',c:'var(--txt3)'},
-    {l:'Coeff. C',v:C.toFixed(1),u:'kgf·s/m',c:'var(--gold)'},
-    {l:'Y.port',v:Yp.toFixed(3),u:'mm',c:'var(--blue)'},
-    {l:'A.clk',v:Ac.toFixed(2),u:'mm²',c:'var(--green)'},
-  ].map(x=>`<div class="kpi-card">
-    <div class="kpi-lbl">${x.l}</div>
-    <div class="kpi-val" style="color:${x.c};font-size:14px">${x.v} <span style="font-size:10px;color:var(--txt3)">${x.u}</span></div>
-  </div>`).join('');
-}
-
-// ─── Slider velocità globale ───
-function updateVelSlider(){
-  const r=document.getElementById('vel-range'); if(!r)return;
-  const pct=parseInt(r.value)/100;
-  SIM.lastVelU=0.01*Math.exp(pct*Math.log(SIM.umax/0.01));
-  // Sincronizza tutti gli slider
-  ['','bvc','mvc','mvr','all'].forEach(s=>{
-    const id='vel-range'+(s?'-'+s:'');
-    const vi='vel-val'+(s?'-'+s:'');
-    const re=document.getElementById(id); if(re&&re!==r)re.value=r.value;
-    const ve=document.getElementById(vi); if(ve)ve.textContent=SIM.lastVelU.toFixed(2);
-  });
-  // Aggiorna grafici
-  const tab=SIM.activeTab;
-  if(tab==='all'){
-    const {bvc,mvc,mvr}=SIM.results;
-    if(bvc&&mvc&&mvr){
-      const pC=bvc.pts.map((p,i)=>({...p,fc:p.fc+(mvc.pts[i]?.fc||0),fw:p.fw+(mvc.pts[i]?.fw||0),fcs:p.fcs+(mvc.pts[i]?.fcs||0)}));
-      updateVelKPI('vel-kpi-all',pC);
-    }
-  } else {
-    const res=SIM.results[tab]; if(!res)return;
-    const colMap={bvc:'var(--acc)',mvc:'var(--blue)',mvr:'var(--green)'};
-    drawDampingChart(`chart-damp-${tab}`,res.pts,colMap[tab],SIM.baseline[tab]?.pts);
-    updateVelKPI(`vel-kpi-${tab}`,res.pts);
-  }
+  el.innerHTML=`
+    <div class="kpi-card" style="grid-column:span 2">
+      <div class="kpi-lbl">Velocità cursore</div>
+      <div class="kpi-val" style="color:var(--gold);font-size:18px">${U.toFixed(3)} <span style="font-size:11px;color:var(--txt3)">m/s</span></div>
+    </div>
+    ${[
+      {l:'F setting',v:fc.toFixed(1),u:'kgf',c:'var(--acc)'},
+      {l:'F wide open',v:fw.toFixed(1),u:'kgf',c:'var(--txt2)'},
+      {l:'F chiuso',v:fcs.toFixed(1),u:'kgf',c:'rgba(92,104,128,.7)'},
+      {l:'Coeff. C',v:C.toFixed(1),u:'kgf·s/m',c:'var(--gold)'},
+      {l:'Y.port',v:Yp.toFixed(3),u:'mm',c:'var(--blue)'},
+      {l:'A.clk',v:Ac.toFixed(2),u:'mm²',c:'var(--green)'},
+    ].map(x=>`<div class="kpi-card">
+      <div class="kpi-lbl">${x.l}</div>
+      <div class="kpi-val" style="color:${x.c};font-size:15px">${x.v} <span style="font-size:10px;color:var(--txt3)">${x.u}</span></div>
+    </div>`).join('')}`;
 }
 
 // ════════════════════════════════════════════════════════════════
@@ -1021,4 +1195,243 @@ if(typeof ResizeObserver !== 'undefined'){
 function buildSimUI(){
   buildPressPanel();
   buildRegPanel();
+}
+
+// ════════════════════════════════════════════════════════════════
+// CONFRONTO TARATURE
+// ════════════════════════════════════════════════════════════════
+
+// Apre il tab confronto e carica le tarature del mezzo corrente
+function renderCompareTab(){
+  const el = document.getElementById('vp-compare');
+  if(!el) return;
+
+  // Raccoglie tarature: interventi con tuning del mezzo corrente
+  const mezId = CTX?.mezId;
+  let lavori = [];
+  if(mezId && typeof DB !== 'undefined'){
+    lavori = (DB.interventi||[]).filter(i=>
+      i.mezzoId===mezId &&
+      (i.tipi||[]).some(t=>t==='tun_forc'||t==='tun_mono') &&
+      (i.tf_mvr||i.tm_mvr)
+    ).sort((a,b)=>(b.data||'').localeCompare(a.data||''));
+  }
+
+  // Taratura corrente dal sim
+  const curr = {
+    id:'__current__',
+    data:'Attuale',
+    label:'Setup attuale',
+    pts_mvr: SIM.results.mvr?.pts||null,
+    pts_mvc: SIM.results.mvc?.pts||null,
+    pts_bvc: SIM.results.bvc?.pts||null,
+    col:'var(--gold)',
+    selected:true,
+  };
+
+  // Converte intervento in set di curve
+  const lavToEntry = (lav, idx)=>{
+    const cols=['var(--acc)','var(--blue)','var(--green)','var(--purple)','var(--acc2)','#40c8c8','#c8a040'];
+    return {
+      id: lav.id,
+      data: lav.data||'—',
+      label: lav.data + (lav.tf_lsc!==undefined?` (LSC:${lav.tf_lsc} LSR:${lav.tf_lsr})`:''),
+      lav,
+      col: cols[idx % cols.length],
+      selected: idx < 3,  // seleziona le ultime 3 di default
+    };
+  };
+
+  const entries = [curr, ...lavori.slice(0,8).map(lavToEntry)];
+  window._compareEntries = entries;
+
+  el.innerHTML = `
+    <div class="rbody">
+      <div style="padding:14px 18px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:9px">
+        <div>
+          <div style="font-family:var(--fn);font-size:20px;letter-spacing:2px;color:var(--gold)">★ CONFRONTO TARATURE</div>
+          <div style="font-size:12px;color:var(--txt3);margin-top:3px">
+            ${mezId?(DB.mezzi.find(m=>m.id===mezId)||({})).marca+' '+(DB.mezzi.find(m=>m.id===mezId)||{}).modello||'Nessun mezzo selezionato':'Apri dal mezzo per vedere lo storico'}
+          </div>
+        </div>
+        <div style="font-size:12px;color:var(--txt3)">Seleziona le tarature da confrontare</div>
+      </div>
+
+      <!-- Lista tarature selezionabili -->
+      <div style="padding:14px 18px;border-bottom:1px solid var(--line)">
+        <div id="compare-list" style="display:flex;flex-wrap:wrap;gap:8px">
+          ${entries.map((e,i)=>`
+            <button class="compare-entry${e.selected?' sel':''}" data-idx="${i}"
+              style="border-color:${e.col};${e.selected?`background:rgba(from ${e.col} r g b / 0.08);color:${e.col}`:''}"
+              onclick="toggleCompareEntry(${i})">
+              <span style="display:block;font-size:11px;opacity:.7;margin-bottom:2px">${e.data}</span>
+              <span style="font-weight:600;font-size:13px">${i===0?'Setup attuale':'T-'+i}</span>
+              ${e.lav?.tf_lsc!==undefined?`<span style="display:block;font-size:10px;margin-top:2px;opacity:.6">LSC:${e.lav.tf_lsc} LSR:${e.lav.tf_lsr}</span>`:''}
+            </button>`).join('')}
+        </div>
+      </div>
+
+      <!-- Grafici sovrapposti -->
+      <div style="padding:14px 18px">
+        <div style="font-size:11px;letter-spacing:1.5px;text-transform:uppercase;color:var(--txt3);margin-bottom:10px;font-weight:600">MVr — Rimbalzo</div>
+        <div id="cmp-chart-mvr" style="background:var(--bg3);border:1px solid var(--line2);border-radius:6px;margin-bottom:14px">
+          <div class="chart-empty" style="height:220px">Calcola prima il simulatore</div></div>
+
+        <div style="font-size:11px;letter-spacing:1.5px;text-transform:uppercase;color:var(--txt3);margin-bottom:10px;font-weight:600">MVc — Compressione pistone</div>
+        <div id="cmp-chart-mvc" style="background:var(--bg3);border:1px solid var(--line2);border-radius:6px;margin-bottom:14px">
+          <div class="chart-empty" style="height:220px"></div></div>
+
+        <div style="font-size:11px;letter-spacing:1.5px;text-transform:uppercase;color:var(--txt3);margin-bottom:10px;font-weight:600">BVc — Compressione base</div>
+        <div id="cmp-chart-bvc" style="background:var(--bg3);border:1px solid var(--line2);border-radius:6px;margin-bottom:14px">
+          <div class="chart-empty" style="height:220px"></div></div>
+
+        <!-- Legenda -->
+        <div id="cmp-legend" style="display:flex;flex-wrap:wrap;gap:10px;margin-top:8px"></div>
+      </div>
+    </div>`;
+
+  renderCompareCharts();
+}
+
+function toggleCompareEntry(idx){
+  if(!window._compareEntries) return;
+  const e = window._compareEntries[idx];
+  if(!e) return;
+  // Setup attuale sempre visibile
+  if(idx===0){ e.selected=true; return; }
+  e.selected = !e.selected;
+  const btn = document.querySelector(`.compare-entry[data-idx="${idx}"]`);
+  if(btn){
+    btn.classList.toggle('sel', e.selected);
+    if(e.selected){
+      btn.style.borderColor = e.col;
+      btn.style.background = `rgba(255,255,255,0.05)`;
+      btn.style.color = e.col;
+    } else {
+      btn.style.borderColor='';
+      btn.style.background='';
+      btn.style.color='';
+    }
+  }
+  renderCompareCharts();
+}
+
+function renderCompareCharts(){
+  const entries = (window._compareEntries||[]).filter(e=>e.selected);
+  if(!entries.length) return;
+
+  // Per ogni valvola
+  ['mvr','mvc','bvc'].forEach(valve=>{
+    const el = document.getElementById(`cmp-chart-${valve}`); if(!el) return;
+
+    // Raccoglie curve: setup attuale da SIM.results, storico da intervento
+    const curves = entries.map(e=>{
+      let pts = null;
+      if(e.id==='__current__'){
+        pts = SIM.results[valve]?.pts||null;
+      } else if(e.lav){
+        // Ricostruisce la curva dall'intervento salvato usando lo stesso calcCurve
+        pts = reconstructCurveFromLav(e.lav, valve);
+      }
+      return {pts, col:e.col, label:e.label, id:e.id};
+    }).filter(c=>c.pts?.length);
+
+    if(!curves.length){
+      el.innerHTML='<div class="chart-empty" style="height:220px">Nessun dato</div>';
+      return;
+    }
+
+    drawCompareChart(el, curves, valve);
+  });
+
+  // Legenda
+  const leg = document.getElementById('cmp-legend');
+  if(leg) leg.innerHTML = entries.map(e=>`
+    <div style="display:flex;align-items:center;gap:6px;font-size:12px">
+      <div style="width:22px;height:3px;background:${e.col};border-radius:2px;flex-shrink:0"></div>
+      <span style="color:${e.col}">${e.label}</span>
+    </div>`).join('');
+}
+
+function reconstructCurveFromLav(lav, valve){
+  // Tenta di ricostruire la curva dalle informazioni salvate nell'intervento
+  // Usa geometria e shim salvati
+  const parseStack=(str)=>{
+    if(!str) return DEF_SHIMS();
+    return str.split(',').map(s=>{
+      const sl=s.trim().split('/'), p=parseShim(sl[0]);
+      return p?{raw:sl[0],d:p.d,t:parseFloat(sl[1])||.1,n:p.n,id_int:6}:null;
+    }).filter(Boolean);
+  };
+  const shimMap={
+    mvr: parseStack(lav.tf_mvr||lav.tm_mvr),
+    mvc: parseStack(lav.tf_mvc||lav.tm_mvc),
+    bvc: parseStack(lav.tf_bvc||lav.tm_bvc),
+  };
+  const shims = getShimsCalc(shimMap[valve]||[]);
+  if(!shims.length) return null;
+
+  // Usa geometria corrente (è la stessa fisica) con registri dall'intervento
+  const regsLav = {
+    lsc_n:  lav.tf_lsc??lav.tm_lsc??SIM.regs.lsc_n,
+    lsc_max:SIM.regs.lsc_max,
+    hsc_pre:lav.tf_hsc??0,
+    hsc_k:  SIM.regs.hsc_k,
+    hsc_d:  0,
+    lsr_n:  lav.tf_lsr??lav.tm_lsr??SIM.regs.lsr_n,
+    lsr_max:SIM.regs.lsr_max,
+    mvc_n:  lav.mvc_clk??SIM.regs.mvc_n,
+    mvc_max:SIM.regs.mvc_max,
+    hsr_n:0, hsr_max:10,
+  };
+  try{
+    const valveKey = valve==='mvr'?'MVr':valve==='mvc'?'MVc':'BVc';
+    const res = calcCurve(valveKey, SIM.geom[valve], shims, regsLav, SIM.oil, SIM.umax, 30);
+    return res.pts;
+  }catch(e){ return null; }
+}
+
+function drawCompareChart(el, curves, valve){
+  const W = Math.max(el.clientWidth||0, el.parentElement?.clientWidth||0)||600;
+  const H = 220;
+  const pl={t:12,r:16,b:30,l:52};
+  const cW=W-pl.l-pl.r, cH=H-pl.t-pl.b;
+
+  const allPts = curves.flatMap(c=>c.pts);
+  const maxU = Math.max(...allPts.map(p=>p.U));
+  const maxF = Math.max(...allPts.map(p=>p.fcs))*1.08;
+  const sx=u=>pl.l+(u/maxU)*cW;
+  const sy=f=>pl.t+cH-(f/maxF)*cH;
+
+  let svg='';
+  // Griglia
+  for(let i=0;i<=4;i++){
+    const fv=maxF/4*i, y=sy(fv);
+    svg+=`<line x1="${pl.l}" x2="${pl.l+cW}" y1="${y.toFixed(1)}" y2="${y.toFixed(1)}" stroke="var(--line)" stroke-width="1"/>`;
+    svg+=`<text x="${(pl.l-4).toFixed(1)}" y="${(y+4).toFixed(1)}" text-anchor="end" fill="var(--txt3)" font-size="10" font-family="JetBrains Mono,monospace">${Math.round(fv)}</text>`;
+  }
+  for(let u=0;u<=maxU;u+=Math.ceil(maxU/5)){
+    svg+=`<text x="${sx(u).toFixed(1)}" y="${H-4}" text-anchor="middle" fill="var(--txt3)" font-size="10" font-family="JetBrains Mono,monospace">${u.toFixed(0)}</text>`;
+  }
+
+  // Curve — setup attuale più spesso
+  curves.forEach((c,ci)=>{
+    const isCurr = c.id==='__current__';
+    const sw = isCurr ? 2.5 : 1.5;
+    const dash = isCurr ? '' : (ci%2===0?'':'6,3');
+    const d = c.pts.map((p,i)=>(i?'L':'M')+sx(p.U).toFixed(1)+','+sy(p.fc).toFixed(1)).join('');
+    svg+=`<path d="${d}" fill="none" stroke="${c.col}" stroke-width="${sw}" stroke-linecap="round" ${dash?`stroke-dasharray="${dash}"`:''}/>`;
+
+    // Marker velocità corrente
+    const U=SIM.lastVelU, fc=interpPts(c.pts,U,'fc');
+    svg+=`<circle cx="${sx(U).toFixed(1)}" cy="${sy(fc).toFixed(1)}" r="${isCurr?5:3.5}" fill="${c.col}" opacity="${isCurr?1:.7}"/>`;
+    if(isCurr){
+      svg+=`<line x1="${sx(U).toFixed(1)}" y1="${pl.t}" x2="${sx(U).toFixed(1)}" y2="${pl.t+cH}" stroke="var(--gold)" stroke-width="1" opacity=".4" stroke-dasharray="3,3"/>`;
+    }
+  });
+
+  svg+=`<text x="${(pl.l+cW/2).toFixed(1)}" y="${H-1}" text-anchor="middle" fill="var(--txt3)" font-size="10">Velocità [m/s]</text>`;
+  svg+=`<text x="8" y="${(pl.t+cH/2).toFixed(1)}" text-anchor="middle" fill="var(--txt3)" font-size="10" transform="rotate(-90,8,${(pl.t+cH/2).toFixed(1)})">Forza [kgf]</text>`;
+
+  el.innerHTML=`<svg width="100%" height="${H}" viewBox="0 0 ${W} ${H}">${svg}</svg>`;
 }

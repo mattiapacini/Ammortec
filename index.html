@@ -346,16 +346,19 @@
           <!-- Valve tabs -->
           <div class="vtabs">
             <button class="vtab bvc on" onclick="setValveTab('bvc')">
-              <span style="font-size:9px;display:block;opacity:.6;margin-bottom:1px">1 — COMPRESSIONE BASE</span>BVc
+              <span style="font-size:9px;display:block;opacity:.6;margin-bottom:1px">1 — COMP. BASE</span>BVc
             </button>
             <button class="vtab mvc" onclick="setValveTab('mvc')">
-              <span style="font-size:9px;display:block;opacity:.6;margin-bottom:1px">2 — COMPRESSIONE PISTONE</span>MVc
+              <span style="font-size:9px;display:block;opacity:.6;margin-bottom:1px">2 — COMP. PISTONE</span>MVc
             </button>
             <button class="vtab mvr" onclick="setValveTab('mvr')">
               <span style="font-size:9px;display:block;opacity:.6;margin-bottom:1px">3 — RIMBALZO</span>MVr
             </button>
             <button class="vtab all" onclick="setValveTab('all')">
-              <span style="font-size:9px;display:block;opacity:.6;margin-bottom:1px">4 — ANALISI COMPLETA</span>★ Sommario
+              <span style="font-size:9px;display:block;opacity:.6;margin-bottom:1px">4 — ANALISI</span>★ Sommario
+            </button>
+            <button class="vtab compare" onclick="setValveTab('compare')">
+              <span style="font-size:9px;display:block;opacity:.6;margin-bottom:1px">5 — STORICO</span>⇄ Confronto
             </button>
           </div>
 
@@ -444,10 +447,21 @@
                   </div>
 
                   <!-- Cursore velocità -->
-                  <div class="vel-strip">
-                    <span style="font-size:11px;color:var(--txt2);white-space:nowrap">Cursore U:</span>
-                    <input type="range" id="vel-range" min="0" max="100" value="50" oninput="updateVelSlider()">
-                    <div class="vel-out-sm"><span id="vel-val">3.00</span> <span style="font-size:10px;color:var(--txt3)">m/s</span></div>
+                  <div class="vel-ctrl">
+                    <div class="vel-presets">
+                      <button class="vel-preset" data-v="0.1" onclick="setVelPreset(0.1)">0.1</button>
+                      <button class="vel-preset" data-v="0.3" onclick="setVelPreset(0.3)">0.3</button>
+                      <button class="vel-preset" data-v="0.5" onclick="setVelPreset(0.5)">0.5</button>
+                      <button class="vel-preset on" data-v="1.0" onclick="setVelPreset(1.0)">1.0</button>
+                      <button class="vel-preset" data-v="2.0" onclick="setVelPreset(2.0)">2.0</button>
+                      <button class="vel-preset" data-v="3.0" onclick="setVelPreset(3.0)">3.0</button>
+                      <button class="vel-preset" data-v="5.0" onclick="setVelPreset(5.0)">5.0</button>
+                    </div>
+                    <div class="vel-slider-row">
+                      <span class="vel-sl-lbl">0.01</span>
+                      <input type="range" id="vel-range" min="0" max="100" value="50" oninput="updateVelSlider()" title="Scala logaritmica">
+                      <div class="vel-out-sm"><span id="vel-val">3.00</span> <span style="font-size:10px;color:var(--txt3)">m/s</span></div>
+                    </div>
                   </div>
 
                   <!-- Forza smorzamento -->
@@ -521,10 +535,21 @@
                     <div><div class="chart-lbl">Yport vs Fstack</div><div id="chart-yport-mvc" style="background:var(--bg3);border:1px solid var(--line2);border-radius:6px"></div></div>
                     <div><div class="chart-lbl">Area flusso</div><div id="chart-area-mvc" style="background:var(--bg3);border:1px solid var(--line2);border-radius:6px"></div></div>
                   </div>
-                  <div class="vel-strip">
-                    <span style="font-size:11px;color:var(--txt2);white-space:nowrap">Cursore U:</span>
-                    <input type="range" id="vel-range-mvc" min="0" max="100" value="50" oninput="document.getElementById('vel-range').value=this.value;updateVelSlider()">
-                    <div class="vel-out-sm"><span id="vel-val-mvc">3.00</span> <span style="font-size:10px;color:var(--txt3)">m/s</span></div>
+                  <div class="vel-ctrl">
+                    <div class="vel-presets">
+                      <button class="vel-preset" data-v="0.1" onclick="setVelPreset(0.1)">0.1</button>
+                      <button class="vel-preset" data-v="0.3" onclick="setVelPreset(0.3)">0.3</button>
+                      <button class="vel-preset" data-v="0.5" onclick="setVelPreset(0.5)">0.5</button>
+                      <button class="vel-preset on" data-v="1.0" onclick="setVelPreset(1.0)">1.0</button>
+                      <button class="vel-preset" data-v="2.0" onclick="setVelPreset(2.0)">2.0</button>
+                      <button class="vel-preset" data-v="3.0" onclick="setVelPreset(3.0)">3.0</button>
+                      <button class="vel-preset" data-v="5.0" onclick="setVelPreset(5.0)">5.0</button>
+                    </div>
+                    <div class="vel-slider-row">
+                      <span class="vel-sl-lbl">0.01</span>
+                      <input type="range" id="vel-range-mvc" min="0" max="100" value="50" oninput="document.getElementById('vel-range').value=this.value;updateVelSlider()" title="Scala logaritmica">
+                      <div class="vel-out-sm"><span id="vel-val-mvc">3.00</span> <span style="font-size:10px;color:var(--txt3)">m/s</span></div>
+                    </div>
                   </div>
                   <div class="chart-lbl" style="margin-top:9px">Forza smorzamento</div>
                   <div id="chart-damp-mvc" style="background:var(--bg3);border:1px solid var(--line2);border-radius:6px;margin-bottom:9px"></div>
@@ -608,10 +633,21 @@
                     <div><div class="chart-lbl">Yport vs Fstack</div><div id="chart-yport-mvr" style="background:var(--bg3);border:1px solid var(--line2);border-radius:6px"></div></div>
                     <div><div class="chart-lbl">Area flusso</div><div id="chart-area-mvr" style="background:var(--bg3);border:1px solid var(--line2);border-radius:6px"></div></div>
                   </div>
-                  <div class="vel-strip">
-                    <span style="font-size:11px;color:var(--txt2);white-space:nowrap">Cursore U:</span>
-                    <input type="range" id="vel-range-mvr" min="0" max="100" value="50" oninput="document.getElementById('vel-range').value=this.value;updateVelSlider()">
-                    <div class="vel-out-sm"><span id="vel-val-mvr">3.00</span> <span style="font-size:10px;color:var(--txt3)">m/s</span></div>
+                  <div class="vel-ctrl">
+                    <div class="vel-presets">
+                      <button class="vel-preset" data-v="0.1" onclick="setVelPreset(0.1)">0.1</button>
+                      <button class="vel-preset" data-v="0.3" onclick="setVelPreset(0.3)">0.3</button>
+                      <button class="vel-preset" data-v="0.5" onclick="setVelPreset(0.5)">0.5</button>
+                      <button class="vel-preset on" data-v="1.0" onclick="setVelPreset(1.0)">1.0</button>
+                      <button class="vel-preset" data-v="2.0" onclick="setVelPreset(2.0)">2.0</button>
+                      <button class="vel-preset" data-v="3.0" onclick="setVelPreset(3.0)">3.0</button>
+                      <button class="vel-preset" data-v="5.0" onclick="setVelPreset(5.0)">5.0</button>
+                    </div>
+                    <div class="vel-slider-row">
+                      <span class="vel-sl-lbl">0.01</span>
+                      <input type="range" id="vel-range-mvr" min="0" max="100" value="50" oninput="document.getElementById('vel-range').value=this.value;updateVelSlider()" title="Scala logaritmica">
+                      <div class="vel-out-sm"><span id="vel-val-mvr">3.00</span> <span style="font-size:10px;color:var(--txt3)">m/s</span></div>
+                    </div>
                   </div>
                   <div class="chart-lbl" style="margin-top:9px">Forza smorzamento</div>
                   <div id="chart-damp-mvr" style="background:var(--bg3);border:1px solid var(--line2);border-radius:6px;margin-bottom:9px"></div>
@@ -650,10 +686,22 @@
                 <div class="chart-empty" style="height:180px">Imposta pressurizzazione nel pannello sinistro</div></div>
 
               <!-- Cursore + KPI -->
-              <div class="vel-strip">
-                <span style="font-size:11px;color:var(--txt2);white-space:nowrap">Cursore U:</span>
-                <input type="range" id="vel-range-all" min="0" max="100" value="50" oninput="document.getElementById('vel-range').value=this.value;updateVelSlider()">
-                <div class="vel-out-sm"><span id="vel-val-all">3.00</span> <span style="font-size:10px;color:var(--txt3)">m/s</span></div>
+              <div class="vel-ctrl">
+                <div class="vel-presets">
+                  <button class="vel-preset" data-v="0.1" onclick="setVelPreset(0.1)">0.1</button>
+                  <button class="vel-preset" data-v="0.3" onclick="setVelPreset(0.3)">0.3</button>
+                  <button class="vel-preset" data-v="0.5" onclick="setVelPreset(0.5)">0.5</button>
+                  <button class="vel-preset on" data-v="1.0" onclick="setVelPreset(1.0)">1.0</button>
+                  <button class="vel-preset" data-v="2.0" onclick="setVelPreset(2.0)">2.0</button>
+                  <button class="vel-preset" data-v="3.0" onclick="setVelPreset(3.0)">3.0</button>
+                  <button class="vel-preset" data-v="5.0" onclick="setVelPreset(5.0)">5.0</button>
+                </div>
+                <div class="vel-slider-row">
+                  <span class="vel-sl-lbl">0.01</span>
+                  <input type="range" id="vel-range-all" min="0" max="100" value="50"
+                    oninput="document.getElementById('vel-range').value=this.value;updateVelSlider()">
+                  <div class="vel-out-sm"><span id="vel-val-all">3.00</span> <span style="font-size:10px;color:var(--txt3)">m/s</span></div>
+                </div>
               </div>
               <div class="kpi-grid c3 c6" id="vel-kpi-all" style="margin-top:11px"></div>
             </div>
@@ -661,6 +709,13 @@
 
 
 
+
+          <!-- ── VP Confronto ── -->
+          <div class="vpanel" id="vp-compare">
+            <div style="padding:30px;text-align:center;color:var(--txt3)">
+              Caricamento confronto…
+            </div>
+          </div><!-- /vp-compare -->
 
         </div><!-- /sim-right -->
       </div><!-- /sim-root -->
