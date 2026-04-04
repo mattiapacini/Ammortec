@@ -430,13 +430,23 @@ function wzChk(key,i,el){
 }
 function apriSimDaWiz(tipo){
   if(!wzState.clienteId||!wzState.mezzoId){alert('Seleziona prima cliente e mezzo.');return}
+  // Salva prima il lavoro in bozza per avere un ID
+  if(!wzState.id) wzState.id = uid();
+  wzState.stato = wzState.stato||'aperto';
+  doSaveLav();
+
   const mez=DB.mezzi.find(m=>m.id===wzState.mezzoId);
   const vt=mez?.tipo==='mtb'?(tipo==='forc'?'mtb_f':'mtb_m'):(tipo==='forc'?'moto_f':'moto_m');
-  CTX={cliId:wzState.clienteId,mezId:wzState.mezzoId};
-  const sel=g('veh_type'); if(sel){sel.value=vt;SIM.vehType=vt;}
+
+  // Imposta il contesto con il lavId
+  CTX = { cliId:wzState.clienteId, mezId:wzState.mezzoId, lavId:wzState.id };
+
+  const sel=g('veh_type'); if(sel){sel.value=vt; SIM.vehType=vt;}
   onVehChange();
   g('modal-lavoro').classList.remove('on');
-  nav('sim',document.querySelectorAll('.t-nav-btn')[1]);
+  nav('sim', document.querySelectorAll('.t-nav-btn')[1]);
+  // Mostra barra salva
+  if(typeof updateSimSaveBar === 'function') updateSimSaveBar();
 }
 
 function wzCollect(){
@@ -576,16 +586,30 @@ function caricaSimDaLav(lavId, tipo){
     SIM.shims[valve]=[];
     parts.forEach(s=>{const sl=s.split('/'),p=parseShim(sl[0]);if(p)SIM.shims[valve].push({raw:sl[0],d:p.d,t:parseFloat(sl[1])||.1,n:p.n,id_int:6})});
   };
-  if(tipo==='forc'){parseStack(lav.tf_mvr,'mvr');parseStack(lav.tf_mvc,'mvc');if(lav.tf_lsc!==undefined){SIM.regs.lsc_n=lav.tf_lsc;SIM.regs.lsr_n=lav.tf_lsr;}}
-  else{parseStack(lav.tm_mvr,'mvr');parseStack(lav.tm_mvc,'mvc');parseStack(lav.tm_bvc,'bvc');if(lav.tm_lsc!==undefined){SIM.regs.lsc_n=lav.tm_lsc;SIM.regs.lsr_n=lav.tm_lsr;}}
+  if(tipo==='forc'){
+    parseStack(lav.tf_mvr||lav.tm_mvr,'mvr');
+    parseStack(lav.tf_mvc||lav.tm_mvc,'mvc');
+    parseStack(lav.tf_bvc||lav.tm_bvc,'bvc');
+    if(lav.tf_lsc!==undefined){SIM.regs.lsc_n=lav.tf_lsc; SIM.regs.lsr_n=lav.tf_lsr;}
+    if(lav.mvc_clk!==undefined) SIM.regs.mvc_n=lav.mvc_clk;
+  } else {
+    parseStack(lav.tm_mvr||lav.tf_mvr,'mvr');
+    parseStack(lav.tm_mvc||lav.tf_mvc,'mvc');
+    parseStack(lav.tm_bvc||lav.tf_bvc,'bvc');
+    if(lav.tm_lsc!==undefined){SIM.regs.lsc_n=lav.tm_lsc; SIM.regs.lsr_n=lav.tm_lsr;}
+    if(lav.mvc_clk!==undefined) SIM.regs.mvc_n=lav.mvc_clk;
+  }
   const mez=DB.mezzi.find(m=>m.id===lav.mezzoId);
   const vt=mez?.tipo==='mtb'?(tipo==='forc'?'mtb_f':'mtb_m'):(tipo==='forc'?'moto_f':'moto_m');
-  CTX={cliId:lav.clienteId,mezId:lav.mezzoId};
-  const sel=g('veh_type'); if(sel){sel.value=vt;SIM.vehType=vt;}
+  // Imposta CTX con lavId per la barra salva
+  CTX = { cliId:lav.clienteId, mezId:lav.mezzoId, lavId:lavId };
+  const sel=g('veh_type'); if(sel){sel.value=vt; SIM.vehType=vt;}
   onVehChange(); renderAllShims();
   g('modal-lavoro').classList.remove('on');
-  nav('sim',document.querySelectorAll('.t-nav-btn')[1]);
+  nav('sim', document.querySelectorAll('.t-nav-btn')[1]);
   schedSim();
+  // Attiva barra salva
+  if(typeof updateSimSaveBar==='function') updateSimSaveBar();
 }
 
 async function aiChat(lavId){
@@ -651,4 +675,66 @@ function exportPDF(){
   doc.text('Ammortec v7 · '+new Date().toLocaleDateString('it-IT'),M,y+10);
   doc.text('Firma cliente: _______________________',W-M,y+10,{align:'right'});
   doc.save('ammortec_'+lav.data+'_'+(cli?cli.cognome:'lav')+'.pdf');
+}
+
+// Alias PDF con ID esplicito (chiamato dal modal riepilogo setup simulatore)
+function exportPDF_fromLav(lavId){
+  const lav = DB.interventi.find(x=>x.id===lavId);
+  if(!lav){ alert('Intervento non trovato.'); return; }
+  // Riusa exportPDF impostando il lav corrente nel modal
+  // Per semplicità, reimplementa la chiamata con l'id corretto
+  const {jsPDF}=window.jspdf; const doc=new jsPDF({unit:'mm',format:'a4'});
+  const W=210,M=18,lh=7; let y=M;
+  const cli=DB.clienti.find(c=>c.id===lav.clienteId);
+  const mez=DB.mezzi.find(m=>m.id===lav.mezzoId);
+
+  doc.setFillColor(8,10,15); doc.rect(0,0,W,38,'F');
+  doc.setTextColor(232,69,60); doc.setFontSize(28); doc.setFont('helvetica','bold');
+  doc.text('AMMORTEC',M,18);
+  doc.setTextColor(220,226,239); doc.setFontSize(10); doc.setFont('helvetica','normal');
+  doc.text('Officina Sospensioni — Setup Tuning',M,26);
+  doc.setTextColor(92,104,128);
+  doc.text('Data: '+lav.data+' · '+(lav.stato||'').toUpperCase(),W-M,26,{align:'right'});
+  y=50;
+  const row=(k,v)=>{doc.setTextColor(92,104,128);doc.setFont('helvetica','normal');doc.setFontSize(9);doc.text(k,M,y);doc.setTextColor(220,226,239);doc.setFont('helvetica','bold');doc.text(String(v||'—'),M+55,y);y+=lh};
+  row('CLIENTE:',cli?cli.nome+' '+cli.cognome:'—'); row('MEZZO:',mez?mez.marca+' '+mez.modello+' '+(mez.anno||''):'—'); y+=4;
+  doc.setDrawColor(26,32,48); doc.line(M,y,W-M,y); y+=8;
+
+  // Stack
+  const stacks = [
+    ['Stack MVr', lav.tf_mvr||lav.tm_mvr],
+    ['Stack MVc', lav.tf_mvc||lav.tm_mvc],
+    ['Stack BVc', lav.tf_bvc||lav.tm_bvc],
+  ].filter(([,v])=>v);
+  if(stacks.length){
+    doc.setTextColor(232,69,60); doc.setFont('helvetica','bold'); doc.text('SHIM STACKS',M,y); y+=6;
+    stacks.forEach(([k,v])=>{
+      doc.setTextColor(92,104,128); doc.setFont('helvetica','normal'); doc.text(k+':',M+3,y);
+      doc.setTextColor(220,226,239);
+      doc.splitTextToSize(v,W-M*2-20).forEach(l=>{doc.text(l,M+28,y);y+=lh});
+    });
+    y+=3;
+  }
+
+  // Registri
+  doc.setTextColor(41,201,122); doc.setFont('helvetica','bold'); doc.text('REGISTRI',M,y); y+=6;
+  doc.setTextColor(220,226,239); doc.setFont('helvetica','normal');
+  doc.text(`LSC: ${lav.tf_lsc??lav.tm_lsc??0}   HSC: ${lav.tf_hsc??0}   LSR: ${lav.tf_lsr??lav.tm_lsr??0}   MVC clk: ${lav.mvc_clk??0}`,M+3,y); y+=lh+3;
+
+  // Olio e pressurizzazione
+  if(lav.sim_oil){
+    doc.setTextColor(59,142,234); doc.setFont('helvetica','bold'); doc.text('OLIO',M,y); y+=6;
+    doc.setTextColor(220,226,239); doc.setFont('helvetica','normal'); doc.text(lav.sim_oil,M+3,y); y+=lh;
+  }
+  if(lav.sim_press){
+    doc.setTextColor(59,142,234); doc.setFont('helvetica','bold'); doc.text('PRESSURIZZAZIONE',M,y); y+=6;
+    doc.setTextColor(220,226,239); doc.setFont('helvetica','normal'); doc.text(lav.sim_press,M+3,y); y+=lh;
+  }
+
+  y=Math.max(y+10,262);
+  doc.setFillColor(8,10,15); doc.rect(0,y,W,297-y,'F');
+  doc.setFontSize(8); doc.setTextColor(46,53,72); doc.setFont('helvetica','normal');
+  doc.text('Ammortec v7 · '+new Date().toLocaleDateString('it-IT'),M,y+10);
+  doc.text('Firma cliente: _______________________',W-M,y+10,{align:'right'});
+  doc.save('setup_'+lav.data+'_'+(cli?cli.cognome:'lav')+'.pdf');
 }

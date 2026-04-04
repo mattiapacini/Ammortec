@@ -199,6 +199,18 @@
 
     <!-- ══ VIEW SIMULATORE ══ -->
     <div class="view" id="view-sim">
+
+      <!-- BARRA SALVA SETUP (visibile solo quando c'è intervento aperto) -->
+      <div id="sim-save-bar">
+        <div class="ssb-icon">⚙</div>
+        <div class="ssb-text">
+          Taratura in corso per: <strong id="ssb-nome">—</strong>
+          <div style="font-size:12px;margin-top:2px;color:var(--txt3)">Quando hai finito sul simulatore, salva il setup nell'intervento.</div>
+        </div>
+        <button class="ssb-btn" onclick="simSaveSetup()">✓ Salva setup → Intervento</button>
+        <button class="ssb-dismiss" onclick="simDismissBar()" title="Nascondi">✕</button>
+      </div>
+
       <div class="sim-root">
 
         <!-- SIM LEFT — inputs -->
@@ -805,7 +817,13 @@ function nav(view, btn){
   g('view-'+view).classList.add('on');
   if(btn) btn.classList.add('on');
   if(view==='off') { renderDashboard(); updateCounts(); }
-  if(view==='sim') { buildSimUI(); renderAllShims(); renderDB(); schedSim(); }
+  if(view==='sim') {
+    buildSimUI(); renderAllShims(); renderDB(); schedSim();
+    // Mostra barra salva se c'è intervento tuning aperto
+    updateSimSaveBar();
+  }
+  // Nascondi barra salva quando non siamo nel sim
+  if(view!=='sim'){ const b=g('sim-save-bar'); if(b)b.classList.remove('on'); }
 }
 
 function showSec(name, btn){
@@ -822,36 +840,165 @@ function showSec(name, btn){
   }
 }
 
-function setRTab(valve, idx, btn){
-  const panel = g('vp-'+valve);
-  panel.querySelectorAll('.rtab').forEach(b=>b.classList.remove('on'));
-  panel.querySelectorAll('.rtab-content').forEach(c=>c.classList.remove('on'));
-  btn.classList.add('on');
-  g('rtc-'+valve+'-'+idx).classList.add('on');
+// ══════════════════════════════════════════════════════
+// SIM SAVE BAR — collegamento simulatore → intervento
+// ══════════════════════════════════════════════════════
+
+// Mostra/aggiorna la barra solo se c'è un intervento tuning in CTX
+function updateSimSaveBar(){
+  const bar = g('sim-save-bar'); if(!bar) return;
+  if(!CTX.lavId && !CTX.mezId){ bar.classList.remove('on'); return; }
+  bar.classList.add('on');
+  const lbl = g('ssb-nome');
+  if(lbl){
+    const cli = DB.clienti.find(c=>c.id===CTX.cliId);
+    const mez = DB.mezzi.find(m=>m.id===CTX.mezId);
+    lbl.textContent = (cli?cli.nome+' '+cli.cognome:'—') + (mez?' · '+mez.marca+' '+mez.modello:'');
+  }
 }
 
-// ── modals ──
-function openModal(id){ g(id).classList.add('on') }
-function closeModal(id){ g(id).classList.remove('on') }
-document.querySelectorAll('.overlay').forEach(o=>{
-  o.addEventListener('click', e=>{ if(e.target===o) o.classList.remove('on'); });
-});
+function simDismissBar(){
+  const bar=g('sim-save-bar'); if(bar)bar.classList.remove('on');
+}
 
-// ── CTX ──
-function ctxClear(){
-  CTX={};
-  g('ctx-banner').classList.remove('on');
-  g('ctx-pill').style.display='none';
+// Raccoglie tutto dal simulatore e lo salva nell'intervento corrente
+function simSaveSetup(){
+  if(!CTX.cliId && !CTX.mezId){
+    alert('Nessun intervento aperto. Vai in Officina → seleziona un cliente e avvia un lavoro di tuning.');
+    return;
+  }
+
+  // Serializza lo shim stack in formato leggibile "Nx28/0.10, 26/0.10, ..."
+  const stackStr = valve => {
+    const shims = getShimsCalc(SIM.shims[valve]);
+    return shims.map(s=>(s.n>1?s.n+'x':'')+s.d+'/'+s.t).join(', ');
+  };
+
+  // Pressurizzazione
+  const isFork = SIM.vehType.includes('_f');
+  let pressNote = '';
+  if(isFork){
+    pressNote = SIM.press.fork_type==='air'
+      ? `Air chamber ${SIM.press.fork_air_psi} psig`
+      : `ICS k=${SIM.press.ics_k} kg/mm, P0=${SIM.press.ics_p0} psig`;
+  } else {
+    pressNote = SIM.press.mono_type==='bladder'
+      ? `Bladder ${SIM.press.bladder_psi} psig, L=${SIM.press.bladder_len}mm`
+      : `Remote reservoir ${SIM.press.remote_psi} psig`;
+  }
+
+  // Olio
+  const oilNote = `cSt@40=${SIM.oil.cst40}, cSt@100=${SIM.oil.cst100}, SG=${SIM.oil.sg}, T=${SIM.oil.toil}°C`;
+
+  // Setup completo
+  const setup = {
+    // Stack
+    tf_mvr: stackStr('mvr'),
+    tf_mvc: stackStr('mvc'),
+    tf_bvc: stackStr('bvc'),
+    tm_mvr: stackStr('mvr'),
+    tm_mvc: stackStr('mvc'),
+    tm_bvc: stackStr('bvc'),
+    // Registri
+    tf_lsc: SIM.regs.lsc_n,  tf_hsc: SIM.regs.hsc_pre,
+    tf_lsr: SIM.regs.lsr_n,  tf_hsr: SIM.regs.hsr_n||0,
+    tm_lsc: SIM.regs.lsc_n,  tm_hsc: SIM.regs.hsc_pre,
+    tm_lsr: SIM.regs.lsr_n,  tm_hsr: SIM.regs.hsr_n||0,
+    mvc_clk: SIM.regs.mvc_n,
+    // Olio
+    sim_oil: oilNote,
+    sim_press: pressNote,
+    sim_vehType: SIM.vehType,
+  };
+
+  // Cerca intervento aperto per questo mezzo, o crea uno nuovo
+  const lavId = CTX.lavId;
+  if(lavId){
+    // Aggiorna intervento esistente
+    const lav = DB.interventi.find(x=>x.id===lavId);
+    if(lav){
+      Object.assign(lav, setup);
+      saveDB('interventi');
+      g('sim-save-bar').classList.remove('on');
+      // Mostra modal riepilogo
+      showSimSaveConfirm(lav);
+      return;
+    }
+  }
+
+  // Nessun intervento aperto — apri il wizard con dati precompilati
+  wzState = {
+    clienteId: CTX.cliId,
+    mezzoId:   CTX.mezId,
+    tipi: [SIM.vehType.includes('_f') ? 'tun_forc' : 'tun_mono'],
+    ...setup,
+    data: new Date().toISOString().slice(0,10),
+    stato: 'aperto',
+  };
+  g('sim-save-bar').classList.remove('on');
+  renderWiz(0);
+  g('modal-lavoro').classList.add('on');
+  nav('off', document.querySelectorAll('.t-nav-btn')[0]);
 }
-function ctxSaveToSim(){
-  if(!CTX.cliId||!CTX.mezId){alert('Nessun contesto attivo.');return}
-  nuovoLavoroMezzo(CTX.cliId,CTX.mezId);
+
+// Modal riepilogo dopo salvataggio
+function showSimSaveConfirm(lav){
+  const cli = DB.clienti.find(c=>c.id===lav.clienteId);
+  const mez = DB.mezzi.find(m=>m.id===lav.mezzoId);
+  const isFork = lav.sim_vehType?.includes('_f');
+  const stk = isFork
+    ? [['Stack MVr', lav.tf_mvr], ['Stack MVc', lav.tf_mvc], ['Stack BVc', lav.tf_bvc]]
+    : [['Stack MVr', lav.tm_mvr], ['Stack MVc', lav.tm_mvc], ['Stack BVc', lav.tm_bvc]];
+
+  // Usa il modal lavoro per il riepilogo
+  g('lav-modal-title').textContent = 'SETUP SALVATO ✓';
+  g('lav-pdf-btn').style.display = 'block';
+  g('lav-modal-body').innerHTML = `
+    <div class="disc disc-ok" style="margin-bottom:16px">
+      <span>✓</span>
+      <span>Setup salvato nell'intervento di <strong>${cli?cli.nome+' '+cli.cognome:'—'}</strong> — ${mez?mez.marca+' '+mez.modello:''}</span>
+    </div>
+
+    <div class="recap-block">
+      <div class="recap-title" style="color:var(--acc)">SHIM STACKS</div>
+      ${stk.filter(([,v])=>v).map(([k,v])=>`
+        <div class="recap-row">
+          <span class="recap-key">${k}</span>
+          <span class="recap-val" style="font-size:12px;max-width:340px">${v}</span>
+        </div>`).join('')}
+    </div>
+
+    <div class="recap-block">
+      <div class="recap-title" style="color:var(--green)">REGISTRI</div>
+      <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:8px">
+        ${[['LSC',lav.tf_lsc,'var(--blue)'],['HSC',lav.tf_hsc,'var(--acc2)'],['LSR',lav.tf_lsr,'var(--green)'],['MVC',lav.mvc_clk,'var(--blue)']].map(([l,v,c])=>`
+          <div class="kpi-card">
+            <div class="kpi-lbl">${l}</div>
+            <div class="kpi-val" style="color:${c};font-size:22px">${v??0}</div>
+          </div>`).join('')}
+      </div>
+    </div>
+
+    <div class="recap-block">
+      <div class="recap-title">OLIO & PRESSURIZZAZIONE</div>
+      <div class="recap-row"><span class="recap-key">Olio</span><span class="recap-val">${lav.sim_oil||'—'}</span></div>
+      <div class="recap-row"><span class="recap-key">Pressurizzazione</span><span class="recap-val">${lav.sim_press||'—'}</span></div>
+    </div>
+
+    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:16px">
+      <button class="btn btn-pr btn-lg" onclick="closeModal('modal-lavoro');showSec('interventi',document.querySelectorAll('.snav')[2])">
+        📋 Vai all'intervento
+      </button>
+      <button class="btn btn-sc" onclick="closeModal('modal-lavoro')">Rimani nel simulatore</button>
+      <button class="btn btn-gold" onclick="exportPDF_fromLav('${lav.id}')">⬇ Stampa PDF</button>
+    </div>`;
+  g('modal-lavoro').classList.add('on');
 }
-function openGeomModal(valve){
-  g('geom-modal-title').textContent='PISTONE — '+valve.toUpperCase();
-  // Copia lista nel modal
-  g('piston-list-modal').innerHTML = g('piston-list').innerHTML;
-  g('modal-geom').classList.add('on');
+
+// Quando si apre il simulatore da un lavoro di tuning, attiva la barra
+function apriSimDaWizConBar(tipo, lavId){
+  CTX.lavId = lavId;
+  updateSimSaveBar();
 }
 
 // ── login ──
