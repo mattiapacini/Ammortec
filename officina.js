@@ -174,11 +174,9 @@ function apriSimPerMezzo(cliId, mezId){
   const mez=DB.mezzi.find(m=>m.id===mezId); if(!mez)return;
   CTX={cliId,mezId,nome:DB.clienti.find(c=>c.id===cliId)?.nome+' — '+mez.marca+' '+mez.modello};
   g('ctx-nome').textContent=CTX.nome; g('ctx-banner').classList.add('on');
-  // Imposta tipo veicolo dal mezzo
-  const vt=mez.tipo==='mtb'?'mtb_f':'moto_f';
-  const sel=g('veh_type'); if(sel){sel.value=vt;SIM.vehType=vt;}
-  onVehChange();
   nav('sim',document.querySelectorAll('.t-nav-btn')[1]);
+  // Sincronizza tipo veicolo nel frame SIM8
+  if(typeof syncSimFrame==='function') setTimeout(syncSimFrame, 300);
 }
 
 // ════════════════════════════════════════════════════
@@ -317,15 +315,20 @@ function renderWiz(step){
         <div class="fl"><label>Note</label><textarea id="rm-note" rows="2">${wzState.rm_note||''}</textarea></div></div>`;
     }
     if(tipi.includes('tun_forc')){
-      const stSx=SIM.shims.mvr.filter(s=>s.d>0).map(s=>(s.n>1?s.n+'x':'')+s.d+'/'+s.t).join(', ');
+      // Legge stack corrente dal SIM8 iframe se disponibile
+      const sim8 = g('sim-frame')?.contentWindow?.SIM8;
+      const getStack = v => sim8?.[v]?.shims?.filter(s=>s.d>0)
+        .map(s=>(s.n>1?s.n+'x':'')+s.d+'/'+s.t).join(', ')||'';
+      const stSx = getStack('mvr');
+      const lscDef = sim8?.bvc?.n_clk??10, lsrDef = sim8?.mvr?.n_clk??10;
       html+=`<div class="recap-block"><div class="recap-title" style="color:var(--acc)">⌬ Tuning Forcella</div>
         <div class="disc disc-info" style="margin-bottom:10px"><span>ℹ</span><span>Valori pre-compilati dal simulatore. Modifica se necessario.</span></div>
         <div class="fl"><label>Stack MVr (rimbalzo)</label><textarea id="tf-mvr" rows="2" style="font-family:var(--fm);font-size:12px">${wzState.tf_mvr!==undefined?wzState.tf_mvr:stSx}</textarea></div>
-        <div class="fl"><label>Stack MVc (compressione)</label><textarea id="tf-mvc" rows="2" style="font-family:var(--fm);font-size:12px">${wzState.tf_mvc||''}</textarea></div>
+        <div class="fl"><label>Stack MVc (compressione)</label><textarea id="tf-mvc" rows="2" style="font-family:var(--fm);font-size:12px">${wzState.tf_mvc||getStack('mvc')}</textarea></div>
         <div class="g4 fg">
-          <div class="f"><label>LSC</label><input type="number" id="tf-lsc" value="${wzState.tf_lsc!==undefined?wzState.tf_lsc:SIM.regs.lsc_n}"></div>
+          <div class="f"><label>LSC</label><input type="number" id="tf-lsc" value="${wzState.tf_lsc!==undefined?wzState.tf_lsc:lscDef}"></div>
           <div class="f"><label>HSC</label><input type="number" id="tf-hsc" value="${wzState.tf_hsc||0}"></div>
-          <div class="f"><label>LSR</label><input type="number" id="tf-lsr" value="${wzState.tf_lsr!==undefined?wzState.tf_lsr:SIM.regs.lsr_n}"></div>
+          <div class="f"><label>LSR</label><input type="number" id="tf-lsr" value="${wzState.tf_lsr!==undefined?wzState.tf_lsr:lsrDef}"></div>
           <div class="f"><label>HSR</label><input type="number" id="tf-hsr" value="${wzState.tf_hsr||0}"></div></div>
         <div class="g2"><div class="fl"><label>Olio</label><select id="tf-oli">${oliOpts}</select></div>
           <div class="fl"><label>Quantità (ml)</label><input type="number" id="tf-ml" value="${wzState.tf_ml||0}" step="10"></div></div>
@@ -333,17 +336,18 @@ function renderWiz(step){
         <button class="btn btn-bl btn-sm" style="margin-top:6px" onclick="apriSimDaWiz('forc')">⌬ Apri nel Simulatore</button></div>`;
     }
     if(tipi.includes('tun_mono')){
-      const stMvr=SIM.shims.mvr.filter(s=>s.d>0).map(s=>(s.n>1?s.n+'x':'')+s.d+'/'+s.t).join(', ');
-      const stMvc=SIM.shims.mvc.filter(s=>s.d>0).map(s=>(s.n>1?s.n+'x':'')+s.d+'/'+s.t).join(', ');
-      const stBvc=SIM.shims.bvc.filter(s=>s.d>0).map(s=>(s.n>1?s.n+'x':'')+s.d+'/'+s.t).join(', ');
+      const sim8 = g('sim-frame')?.contentWindow?.SIM8;
+      const getStack = v => sim8?.[v]?.shims?.filter(s=>s.d>0)
+        .map(s=>(s.n>1?s.n+'x':'')+s.d+'/'+s.t).join(', ')||'';
+      const lscDef = sim8?.bvc?.n_clk??10, lsrDef = sim8?.mvr?.n_clk??10;
       html+=`<div class="recap-block"><div class="recap-title" style="color:var(--acc)">⌬ Tuning Mono</div>
-        <div class="fl"><label>Stack MVr</label><textarea id="tm-mvr" rows="2" style="font-family:var(--fm);font-size:12px">${wzState.tm_mvr!==undefined?wzState.tm_mvr:stMvr}</textarea></div>
-        <div class="fl"><label>Stack MVc</label><textarea id="tm-mvc" rows="2" style="font-family:var(--fm);font-size:12px">${wzState.tm_mvc!==undefined?wzState.tm_mvc:stMvc}</textarea></div>
-        <div class="fl"><label>Stack BVc</label><textarea id="tm-bvc" rows="2" style="font-family:var(--fm);font-size:12px">${wzState.tm_bvc!==undefined?wzState.tm_bvc:stBvc}</textarea></div>
+        <div class="fl"><label>Stack MVr</label><textarea id="tm-mvr" rows="2" style="font-family:var(--fm);font-size:12px">${wzState.tm_mvr!==undefined?wzState.tm_mvr:getStack('mvr')}</textarea></div>
+        <div class="fl"><label>Stack MVc</label><textarea id="tm-mvc" rows="2" style="font-family:var(--fm);font-size:12px">${wzState.tm_mvc!==undefined?wzState.tm_mvc:getStack('mvc')}</textarea></div>
+        <div class="fl"><label>Stack BVc</label><textarea id="tm-bvc" rows="2" style="font-family:var(--fm);font-size:12px">${wzState.tm_bvc!==undefined?wzState.tm_bvc:getStack('bvc')}</textarea></div>
         <div class="g4 fg">
-          <div class="f"><label>LSC</label><input type="number" id="tm-lsc" value="${wzState.tm_lsc!==undefined?wzState.tm_lsc:SIM.regs.lsc_n}"></div>
+          <div class="f"><label>LSC</label><input type="number" id="tm-lsc" value="${wzState.tm_lsc!==undefined?wzState.tm_lsc:lscDef}"></div>
           <div class="f"><label>HSC</label><input type="number" id="tm-hsc" value="${wzState.tm_hsc||0}"></div>
-          <div class="f"><label>LSR</label><input type="number" id="tm-lsr" value="${wzState.tm_lsr!==undefined?wzState.tm_lsr:SIM.regs.lsr_n}"></div>
+          <div class="f"><label>LSR</label><input type="number" id="tm-lsr" value="${wzState.tm_lsr!==undefined?wzState.tm_lsr:lsrDef}"></div>
           <div class="f"><label>HSR</label><input type="number" id="tm-hsr" value="${wzState.tm_hsr||0}"></div></div>
         <div class="g2"><div class="fl"><label>Olio</label><select id="tm-oli">${oliOpts}</select></div>
           <div class="fl"><label>Quantità (ml)</label><input type="number" id="tm-ml" value="${wzState.tm_ml||0}" step="10"></div></div>
@@ -436,17 +440,31 @@ function apriSimDaWiz(tipo){
   doSaveLav();
 
   const mez=DB.mezzi.find(m=>m.id===wzState.mezzoId);
-  const vt=mez?.tipo==='mtb'?(tipo==='forc'?'mtb_f':'mtb_m'):(tipo==='forc'?'moto_f':'moto_m');
 
   // Imposta il contesto con il lavId
   CTX = { cliId:wzState.clienteId, mezId:wzState.mezzoId, lavId:wzState.id };
 
-  const sel=g('veh_type'); if(sel){sel.value=vt; SIM.vehType=vt;}
-  onVehChange();
   g('modal-lavoro').classList.remove('on');
   nav('sim', document.querySelectorAll('.t-nav-btn')[1]);
-  // Mostra barra salva
-  if(typeof updateSimSaveBar === 'function') updateSimSaveBar();
+
+  // Imposta tipo veicolo nel SIM8 (frame potrebbe non essere pronto)
+  const setVehInFrame = ()=>{
+    const fr = g('sim-frame');
+    const sim8 = fr?.contentWindow?.SIM8;
+    if(!sim8){ setTimeout(setVehInFrame, 300); return; }
+    sim8.vehType = mez?.tipo==='mtb'?'mtb':'moto';
+    const doc = fr.contentWindow.document;
+    doc.querySelectorAll('#s8-veh-seg .s8-seg-btn').forEach(b=>{
+      b.classList.toggle('on',
+        (b.textContent.includes('MTB')&&sim8.vehType==='mtb')||
+        (b.textContent.includes('Moto')&&sim8.vehType==='moto'));
+    });
+    const hsr=doc.getElementById('s8-hsr-section');
+    if(hsr) hsr.style.display=sim8.vehType==='mtb'?'block':'none';
+  };
+  setTimeout(setVehInFrame, 200);
+
+  if(typeof updateSimSaveBar==='function') updateSimSaveBar();
 }
 
 function wzCollect(){
@@ -580,36 +598,57 @@ function editLavoro(id){
 
 function caricaSimDaLav(lavId, tipo){
   const lav=DB.interventi.find(x=>x.id===lavId); if(!lav)return;
-  const parseStack=(str,valve)=>{
-    if(!str)return;
-    const parts=str.split(',').map(s=>s.trim()).filter(Boolean);
-    SIM.shims[valve]=[];
-    parts.forEach(s=>{const sl=s.split('/'),p=parseShim(sl[0]);if(p)SIM.shims[valve].push({raw:sl[0],d:p.d,t:parseFloat(sl[1])||.1,n:p.n,id_int:6})});
-  };
-  if(tipo==='forc'){
-    parseStack(lav.tf_mvr||lav.tm_mvr,'mvr');
-    parseStack(lav.tf_mvc||lav.tm_mvc,'mvc');
-    parseStack(lav.tf_bvc||lav.tm_bvc,'bvc');
-    if(lav.tf_lsc!==undefined){SIM.regs.lsc_n=lav.tf_lsc; SIM.regs.lsr_n=lav.tf_lsr;}
-    if(lav.mvc_clk!==undefined) SIM.regs.mvc_n=lav.mvc_clk;
-  } else {
-    parseStack(lav.tm_mvr||lav.tf_mvr,'mvr');
-    parseStack(lav.tm_mvc||lav.tf_mvc,'mvc');
-    parseStack(lav.tm_bvc||lav.tf_bvc,'bvc');
-    if(lav.tm_lsc!==undefined){SIM.regs.lsc_n=lav.tm_lsc; SIM.regs.lsr_n=lav.tm_lsr;}
-    if(lav.mvc_clk!==undefined) SIM.regs.mvc_n=lav.mvc_clk;
-  }
-  const mez=DB.mezzi.find(m=>m.id===lav.mezzoId);
-  const vt=mez?.tipo==='mtb'?(tipo==='forc'?'mtb_f':'mtb_m'):(tipo==='forc'?'moto_f':'moto_m');
-  // Imposta CTX con lavId per la barra salva
+
+  // Imposta CTX con lavId
   CTX = { cliId:lav.clienteId, mezId:lav.mezzoId, lavId:lavId };
-  const sel=g('veh_type'); if(sel){sel.value=vt; SIM.vehType=vt;}
-  onVehChange(); renderAllShims();
+
+  // Naviga al simulatore
   g('modal-lavoro').classList.remove('on');
   nav('sim', document.querySelectorAll('.t-nav-btn')[1]);
-  schedSim();
-  // Attiva barra salva
-  if(typeof updateSimSaveBar==='function') updateSimSaveBar();
+  updateSimSaveBar();
+
+  // Carica i dati nel SIM8 dell'iframe — aspetta che sia pronto
+  const loadIntoSim8 = ()=>{
+    const fr = g('sim-frame');
+    const sim8 = fr?.contentWindow?.SIM8;
+    const parseShimStr = fr?.contentWindow?.parseShimStr;
+    if(!sim8||!fr.contentWindow.renderShimStack){
+      // Iframe non ancora pronto, riprova
+      setTimeout(loadIntoSim8, 300);
+      return;
+    }
+    const parseStack=(str, valve)=>{
+      if(!str) return;
+      const parts=str.split(',').map(s=>s.trim()).filter(Boolean);
+      sim8[valve].shims=parts.map(s=>{
+        const sl=s.split('/');
+        const p=fr.contentWindow.parseShimStr(sl[0]);
+        return p?{raw:sl[0],d:p.d,t:parseFloat(sl[1])||.1,n:p.n,id_int:sim8[valve].id_int||6}:null;
+      }).filter(Boolean);
+    };
+
+    parseStack(lav.tf_bvc||lav.tm_bvc,'bvc');
+    parseStack(lav.tf_mvc||lav.tm_mvc,'mvc');
+    parseStack(lav.tf_mvr||lav.tm_mvr,'mvr');
+
+    // Registri
+    const lsc=lav.tf_lsc??lav.tm_lsc;
+    const lsr=lav.tf_lsr??lav.tm_lsr;
+    if(lsc!=null){ sim8.bvc.n_clk=lsc; }
+    if(lsr!=null){ sim8.mvr.n_clk=lsr; }
+    if(lav.tf_hsc!=null){ sim8.bvc.hsc_pre=lav.tf_hsc; }
+    if(lav.mvc_clk!=null){ sim8.mvc.n_clk=lav.mvc_clk; }
+    if(lav.tf_hsr!=null){ sim8.mvr.hsr_n=lav.tf_hsr; }
+
+    // Tipo veicolo
+    const mez=DB.mezzi.find(m=>m.id===lav.mezzoId);
+    sim8.vehType=mez?.tipo==='mtb'?'mtb':'moto';
+
+    // Render stack e ricalcola
+    ['bvc','mvc','mvr'].forEach(v=>fr.contentWindow.renderShimStack(v));
+    fr.contentWindow.schedCalc();
+  };
+  setTimeout(loadIntoSim8, 200);
 }
 
 async function aiChat(lavId){

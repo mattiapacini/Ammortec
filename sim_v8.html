@@ -1,0 +1,887 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Simulatore Sospensioni — Ammortec</title>
+<style>
+/* ═══ RESET & BASE ═══ */
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:14px;background:#f5f5f5;color:#1a1a1a}
+::-webkit-scrollbar{width:5px;height:5px}
+::-webkit-scrollbar-thumb{background:#ddd;border-radius:3px}
+
+/* ═══ LAYOUT PRINCIPALE ═══ */
+.s8-app{display:grid;grid-template-rows:48px 1fr;height:100vh;overflow:hidden;background:#f5f5f5}
+
+/* Topbar */
+.s8-topbar{background:#fff;border-bottom:1px solid #e5e5e5;display:flex;align-items:center;padding:0 16px;gap:16px;box-shadow:0 1px 3px rgba(0,0,0,.05)}
+.s8-logo{font-size:16px;font-weight:600;letter-spacing:-.3px;color:#185FA5}
+.s8-topbar-title{font-size:13px;color:#666}
+.s8-topbar-right{margin-left:auto;display:flex;align-items:center;gap:8px}
+
+/* Body del simulatore */
+.s8-body{display:grid;grid-template-columns:260px 1fr;overflow:hidden}
+
+/* ═══ COLONNA SINISTRA (parametri globali) ═══ */
+.s8-sidebar{background:#fff;border-right:1px solid #e5e5e5;overflow-y:auto;display:flex;flex-direction:column}
+.s8-sidebar-inner{padding:14px;flex:1}
+.s8-section{margin-bottom:18px}
+.s8-section-title{font-size:10px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:#999;margin-bottom:10px;padding-bottom:6px;border-bottom:1px solid #f0f0f0}
+
+/* Campi input con help */
+.s8-field{margin-bottom:10px}
+.s8-field-head{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:2px}
+.s8-field-label{font-size:13px;font-weight:500;color:#333}
+.s8-field-unit{font-size:11px;color:#999;font-weight:400}
+.s8-field-input{width:100%;height:32px;border:1px solid #e0e0e0;border-radius:6px;padding:0 10px;font-size:14px;color:#1a1a1a;background:#fff;outline:none;transition:border-color .15s}
+.s8-field-input:focus{border-color:#185FA5;box-shadow:0 0 0 3px rgba(24,95,165,.08)}
+.s8-field-hint{font-size:11px;color:#aaa;margin-top:3px;line-height:1.4}
+.s8-field-grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.s8-field-grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px}
+
+/* Select */
+select.s8-field-input{cursor:pointer}
+
+/* ═══ AREA CENTRALE (tab + contenuto) ═══ */
+.s8-main{display:flex;flex-direction:column;overflow:hidden;background:#f5f5f5}
+
+/* Tab bar */
+.s8-tabs{display:flex;background:#fff;border-bottom:1px solid #e5e5e5;padding:0 16px;gap:4px;flex-shrink:0}
+.s8-tab{padding:12px 20px;font-size:13px;font-weight:500;cursor:pointer;border:none;background:none;color:#888;border-bottom:2px solid transparent;margin-bottom:-1px;transition:all .15s}
+.s8-tab:hover{color:#333}
+.s8-tab-on{color:#185FA5;border-bottom-color:#185FA5}
+
+/* Pannelli */
+.s8-panels{flex:1;overflow-y:auto;overflow-x:hidden}
+.s8-panel{display:none;padding:16px}
+.s8-panel-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.s8-panel-grid-3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px}
+
+/* Card */
+.s8-card{background:#fff;border:1px solid #e5e5e5;border-radius:10px;padding:14px 16px;margin-bottom:14px}
+.s8-card-title{font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#888;margin-bottom:12px;display:flex;align-items:center;gap:8px}
+.s8-card-full{background:#fff;border:1px solid #e5e5e5;border-radius:10px;padding:14px 16px;margin-bottom:14px}
+
+/* Badge valvola */
+.s8-badge{font-size:10px;font-weight:600;padding:2px 8px;border-radius:20px;letter-spacing:.05em}
+.s8-badge-bvc{background:#E6F1FB;color:#185FA5}
+.s8-badge-mvc{background:#EAF3DE;color:#3B6D11}
+.s8-badge-mvr{background:#FAECE7;color:#993C1D}
+
+/* Divisore sezione interno card */
+.s8-divider{height:1px;background:#f0f0f0;margin:12px 0}
+.s8-sub-title{font-size:10px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#bbb;margin-bottom:8px}
+
+/* ═══ SHIM STACK ═══ */
+.s8-stack-header{display:grid;grid-template-columns:20px 1fr 56px 56px 26px 26px 24px;gap:4px;padding:4px 0;font-size:10px;font-weight:600;color:#aaa;letter-spacing:.05em;text-transform:uppercase;border-bottom:1px solid #f0f0f0;margin-bottom:4px}
+.s8-shim-row{display:grid;grid-template-columns:20px 1fr 56px 56px 26px 26px 24px;gap:4px;align-items:center;padding:3px 0;border-bottom:1px solid #fafafa}
+.s8-shim-num{font-size:10px;color:#ccc;text-align:center}
+.s8-shim-inp{height:28px;border:1px solid #e8e8e8;border-radius:5px;padding:0 6px;font-size:12px;font-family:monospace;color:#333;background:#fafafa;outline:none;text-align:center;width:100%}
+.s8-shim-inp:focus{border-color:#185FA5;background:#fff}
+.s8-arr-btn{height:28px;width:26px;border:1px solid #e0e0e0;border-radius:5px;cursor:pointer;font-size:13px;color:#666;background:#fff;display:flex;align-items:center;justify-content:center;transition:all .12s;padding:0}
+.s8-arr-btn:hover:not([disabled]){background:#E6F1FB;border-color:#185FA5;color:#185FA5}
+.s8-arr-btn[disabled]{opacity:.3;cursor:not-allowed}
+.s8-del-btn{height:28px;width:24px;border:1px solid #f5e0e0;border-radius:5px;cursor:pointer;font-size:10px;color:#E24B4A;background:#fff;padding:0;transition:all .12s}
+.s8-del-btn:hover{background:#FCEBEB;border-color:#E24B4A}
+.s8-stack-hint{font-size:11px;color:#bbb;margin-top:6px;line-height:1.5}
+.s8-stack-actions{display:flex;gap:6px;margin-top:8px}
+.s8-btn-add{background:#E6F1FB;border:1px solid #B5D4F4;color:#185FA5;font-size:12px;font-weight:500;padding:5px 12px;border-radius:6px;cursor:pointer;transition:all .12s}
+.s8-btn-add:hover{background:#B5D4F4}
+.s8-btn-reset{background:#fff;border:1px solid #e0e0e0;color:#888;font-size:12px;padding:5px 12px;border-radius:6px;cursor:pointer;transition:all .12s}
+.s8-btn-reset:hover{border-color:#999;color:#333}
+
+/* ═══ KPI ═══ */
+.s8-kpi-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
+.s8-kpi{background:#fafafa;border:1px solid #f0f0f0;border-radius:8px;padding:10px 12px;text-align:center}
+.s8-kv{font-size:20px;font-weight:500;line-height:1.1}
+.s8-kl{font-size:10px;color:#aaa;margin-top:3px;letter-spacing:.03em}
+
+/* ═══ VELOCITÀ CURSORE ═══ */
+.s8-vel-box{background:#fff;border:1px solid #e5e5e5;border-radius:10px;padding:12px 14px;margin-bottom:14px}
+.s8-vel-head{font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#888;margin-bottom:10px;display:flex;align-items:center;justify-content:space-between}
+.s8-u-display{font-size:18px;font-weight:600;color:#185FA5;font-family:monospace}
+.s8-vel-presets{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:8px}
+.s8-u-preset{padding:4px 10px;font-size:12px;font-family:monospace;border:1px solid #e0e0e0;border-radius:5px;cursor:pointer;color:#888;background:#fff;transition:all .12s}
+.s8-u-preset:hover{border-color:#185FA5;color:#185FA5}
+.s8-u-active{background:#E6F1FB;border-color:#185FA5;color:#185FA5;font-weight:600}
+.s8-vel-slider-row{display:grid;grid-template-columns:28px 1fr;align-items:center;gap:8px}
+.s8-vel-lbl{font-size:10px;color:#ccc;font-family:monospace;text-align:right}
+input[type=range].s8-slider{-webkit-appearance:none;height:4px;background:#e0e0e0;border-radius:2px;outline:none;width:100%;cursor:pointer}
+input[type=range].s8-slider::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;border-radius:50%;background:#185FA5;cursor:pointer;box-shadow:0 1px 4px rgba(24,95,165,.3)}
+
+/* ═══ ALERT ═══ */
+.s8-alert{border-radius:7px;padding:8px 12px;font-size:12px;margin-bottom:10px;line-height:1.5}
+.s8-alert-ok{background:#EAF3DE;border:1px solid #C0DD97;color:#3B6D11}
+.s8-alert-err{background:#FCEBEB;border:1px solid #F7C1C1;color:#A32D2D}
+.s8-alert-warn{background:#FAEEDA;border:1px solid #FAC775;color:#854F0B}
+
+/* ═══ TABELLA RIEPILOGO ═══ */
+.s8-table{width:100%;border-collapse:collapse;font-size:13px}
+.s8-table th{text-align:left;font-size:10px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#aaa;padding:7px 10px;border-bottom:1px solid #f0f0f0}
+.s8-table td{padding:8px 10px;border-bottom:1px solid #fafafa;font-family:monospace}
+.s8-table tr:hover td{background:#fafafa}
+
+/* ═══ BOTTONI GLOBALI ═══ */
+.s8-run-btn{background:#185FA5;color:#fff;border:none;border-radius:7px;padding:8px 20px;font-size:14px;font-weight:500;cursor:pointer;transition:all .15s}
+.s8-run-btn:hover{background:#0C447C}
+.s8-run-btn:disabled{opacity:.5;cursor:not-allowed}
+.s8-calc-status{font-size:12px;color:#888;font-family:monospace}
+
+/* ═══ GRAFICO PLACEHOLDER ═══ */
+.s8-chart-empty{background:#fafafa;border:1px dashed #e0e0e0;border-radius:8px;padding:20px;text-align:center;color:#ccc;font-size:12px}
+
+/* ═══ SEGMENTED CONTROL ═══ */
+.s8-seg{display:flex;border:1px solid #e0e0e0;border-radius:7px;overflow:hidden;background:#f5f5f5}
+.s8-seg-btn{flex:1;padding:5px 8px;font-size:12px;font-weight:500;text-align:center;cursor:pointer;border:none;background:none;color:#888;border-right:1px solid #e0e0e0;transition:all .12s}
+.s8-seg-btn:last-child{border-right:none}
+.s8-seg-btn.on{background:#fff;color:#185FA5;box-shadow:inset 0 1px 3px rgba(0,0,0,.05)}
+
+/* ═══ RESPONSIVE ═══ */
+@media(max-width:1100px){.s8-panel-grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="s8-app">
+
+  <!-- ══ TOPBAR ══ -->
+  <div class="s8-topbar">
+    <div class="s8-logo">Ammortec</div>
+    <div class="s8-topbar-title">Simulatore sospensioni</div>
+    <div class="s8-topbar-right">
+      <span class="s8-calc-status" id="s8-calc-status">—</span>
+      <button class="s8-run-btn" id="s8-run-btn" onclick="runCalc()">▶ Calcola</button>
+    </div>
+  </div>
+
+  <div class="s8-body">
+
+    <!-- ══ SIDEBAR SINISTRA ══ -->
+    <div class="s8-sidebar">
+      <div class="s8-sidebar-inner">
+
+        <!-- Tipo veicolo -->
+        <div class="s8-section">
+          <div class="s8-section-title">Veicolo</div>
+          <div class="s8-seg" id="s8-veh-seg" style="margin-bottom:10px">
+            <button class="s8-seg-btn on" onclick="s8SetVeh('moto',this)">🏍 Moto</button>
+            <button class="s8-seg-btn" onclick="s8SetVeh('mtb',this)">🚵 MTB</button>
+          </div>
+        </div>
+
+        <!-- Geometria comune -->
+        <div class="s8-section">
+          <div class="s8-section-title">Geometria ammortizzatore</div>
+          <div class="s8-field-grid2">
+            <div class="s8-field">
+              <div class="s8-field-head"><span class="s8-field-label">D.rod</span><span class="s8-field-unit">mm</span></div>
+              <input class="s8-field-input" type="number" id="s8-drod" value="12" step="1" min="6"
+                oninput="SIM8.drod=+this.value;schedCalc()">
+              <div class="s8-field-hint">Diametro stelo</div>
+            </div>
+            <div class="s8-field">
+              <div class="s8-field-head"><span class="s8-field-label">D.valve</span><span class="s8-field-unit">mm</span></div>
+              <input class="s8-field-input" type="number" id="s8-dvalve" value="34" step="1" min="15"
+                oninput="SIM8.dvalve=+this.value;schedCalc()">
+              <div class="s8-field-hint">Diametro interno corpo</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Olio -->
+        <div class="s8-section">
+          <div class="s8-section-title">Olio</div>
+          <div class="s8-field">
+            <div class="s8-field-head"><span class="s8-field-label">Preset</span></div>
+            <select class="s8-field-input" onchange="s8ApplyOilPreset(this.value)">
+              <option value="">— Seleziona —</option>
+              <option value="m5">Motul 5W (14 cSt)</option>
+              <option value="m25">Motul 2.5W (9 cSt)</option>
+              <option value="wp5">WP 5W (15 cSt)</option>
+              <option value="br5">Bel-Ray 5W (18 cSt)</option>
+              <option value="sl25">Silkolene 2.5W (8.5 cSt)</option>
+            </select>
+          </div>
+          <div class="s8-field-grid3">
+            <div class="s8-field">
+              <div class="s8-field-head"><span class="s8-field-label">cSt@40</span></div>
+              <input class="s8-field-input" type="number" id="s8-oil-cst40" value="14" step="0.5"
+                oninput="SIM8.oil.cst40=+this.value;schedCalc()">
+              <div class="s8-field-hint">Viscosità @40°C</div>
+            </div>
+            <div class="s8-field">
+              <div class="s8-field-head"><span class="s8-field-label">cSt@100</span></div>
+              <input class="s8-field-input" type="number" id="s8-oil-cst100" value="5.6" step="0.1"
+                oninput="SIM8.oil.cst100=+this.value;schedCalc()">
+              <div class="s8-field-hint">Viscosità @100°C</div>
+            </div>
+            <div class="s8-field">
+              <div class="s8-field-head"><span class="s8-field-label">SG</span></div>
+              <input class="s8-field-input" type="number" id="s8-oil-sg" value="0.85" step="0.01"
+                oninput="SIM8.oil.sg=+this.value;schedCalc()">
+              <div class="s8-field-hint">Densità rel.</div>
+            </div>
+          </div>
+          <div class="s8-field">
+            <div class="s8-field-head"><span class="s8-field-label">T.oil</span><span class="s8-field-unit">°C</span></div>
+            <input class="s8-field-input" type="number" id="s8-oil-toil" value="50" step="5"
+              oninput="SIM8.oil.toil=+this.value;schedCalc()">
+            <div class="s8-field-hint">Temperatura esercizio (tipico 40–60°C)</div>
+          </div>
+        </div>
+
+        <!-- Pressurizzazione -->
+        <div class="s8-section">
+          <div class="s8-section-title">Pressurizzazione serbatoio</div>
+          <div class="s8-field">
+            <div class="s8-field-head"><span class="s8-field-label">Tipo</span></div>
+            <select class="s8-field-input" onchange="s8SetPressType(this.value)">
+              <option value="bladder">Bladder / piggyback</option>
+              <option value="ics">ICS (molla interna)</option>
+              <option value="fork_air">Camera aria forcella</option>
+            </select>
+            <div class="s8-field-hint">Tipo serbatoio azoto o sistema pressurizzazione</div>
+          </div>
+          <div id="s8-press-fields">
+            <!-- Popolato da s8SetPressType -->
+            <div class="s8-field-grid2">
+              <div class="s8-field">
+                <div class="s8-field-head"><span class="s8-field-label">P.res</span><span class="s8-field-unit">psig</span></div>
+                <input class="s8-field-input" type="number" id="s8-bladder-psi" value="180" step="5"
+                  oninput="SIM8.press.bladder_psi=+this.value;schedCalc()">
+                <div class="s8-field-hint">Pressione gas serbatoio — soglia cavitazione</div>
+              </div>
+              <div class="s8-field">
+                <div class="s8-field-head"><span class="s8-field-label">L.blad</span><span class="s8-field-unit">mm</span></div>
+                <input class="s8-field-input" type="number" id="s8-bladder-len" value="100" step="5"
+                  oninput="SIM8.press.bladder_len=+this.value;schedCalc()">
+                <div class="s8-field-hint">Lunghezza bladder</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Calcolo -->
+        <div class="s8-section">
+          <div class="s8-section-title">Calcolo</div>
+          <div class="s8-field-grid2">
+            <div class="s8-field">
+              <div class="s8-field-head"><span class="s8-field-label">V.max</span><span class="s8-field-unit">m/s</span></div>
+              <input class="s8-field-input" type="number" id="s8-umax" value="3" step="0.5" min="1" max="15"
+                oninput="SIM8.umax=+this.value;schedCalc()">
+              <div class="s8-field-hint">Velocità massima da calcolare</div>
+            </div>
+            <div class="s8-field">
+              <div class="s8-field-head"><span class="s8-field-label">Qualità</span></div>
+              <select class="s8-field-input" onchange="SIM8.quality=this.value">
+                <option value="fast">Veloce (20)</option>
+                <option value="std" selected>Standard (40)</option>
+                <option value="fine">Fine (80)</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <!-- Baseline -->
+        <div class="s8-section">
+          <div class="s8-section-title">Baseline confronto</div>
+          <button onclick="s8SaveBaseline()" style="width:100%;padding:7px;border:1px solid #e0e0e0;border-radius:6px;cursor:pointer;font-size:12px;color:#555;background:#fff;margin-bottom:6px">📌 Salva come baseline</button>
+          <div id="s8-bl-list" style="font-size:12px;color:#aaa">Nessuna baseline salvata</div>
+        </div>
+
+      </div>
+    </div><!-- /sidebar -->
+
+    <!-- ══ AREA CENTRALE ══ -->
+    <div class="s8-main">
+
+      <!-- Tab bar -->
+      <div class="s8-tabs">
+        <button class="s8-tab s8-tab-on" data-tab="comp" onclick="s8SetTab('comp')">Compressione</button>
+        <button class="s8-tab" data-tab="ret" onclick="s8SetTab('ret')">Ritorno</button>
+        <button class="s8-tab" data-tab="summary" onclick="s8SetTab('summary')">★ Riepilogo</button>
+      </div>
+
+      <div class="s8-panels">
+
+        <!-- ════ PANNELLO COMPRESSIONE ════ -->
+        <div class="s8-panel" data-panel="comp" id="s8-panel-comp" style="display:block">
+
+          <!-- Cursore velocità -->
+          <div class="s8-vel-box">
+            <div class="s8-vel-head">
+              <span>Velocità cursore</span>
+              <span class="s8-u-display" id="s8-u-display">1.00 m/s</span>
+            </div>
+            <div class="s8-vel-presets">
+              <button class="s8-u-preset" data-u="0.1" onclick="s8SetU(0.1)">0.1</button>
+              <button class="s8-u-preset" data-u="0.3" onclick="s8SetU(0.3)">0.3</button>
+              <button class="s8-u-preset" data-u="0.5" onclick="s8SetU(0.5)">0.5</button>
+              <button class="s8-u-preset s8-u-active" data-u="1.0" onclick="s8SetU(1.0)">1.0</button>
+              <button class="s8-u-preset" data-u="2.0" onclick="s8SetU(2.0)">2.0</button>
+              <button class="s8-u-preset" data-u="3.0" onclick="s8SetU(3.0)">3.0</button>
+            </div>
+            <div class="s8-vel-slider-row">
+              <span class="s8-vel-lbl">0.01</span>
+              <input type="range" class="s8-slider" id="s8-u-slider" min="0" max="100" value="67" oninput="s8SliderMove()">
+            </div>
+          </div>
+
+          <div class="s8-panel-grid">
+
+            <!-- ── BVc ── -->
+            <div>
+              <div class="s8-card">
+                <div class="s8-card-title">
+                  Base Valve <span class="s8-badge s8-badge-bvc">BVc</span>
+                </div>
+
+                <div class="s8-sub-title">Geometria porte</div>
+                <div class="s8-field-grid3">
+                  <div class="s8-field">
+                    <div class="s8-field-head"><span class="s8-field-label">r.port</span><span class="s8-field-unit">mm</span></div>
+                    <input class="s8-field-input" type="number" value="6" step="0.5"
+                      oninput="SIM8.bvc.rport=+this.value;schedCalc()">
+                    <div class="s8-field-hint">Raggio interno porto — da dove inizia la pressione sulle lamelle</div>
+                  </div>
+                  <div class="s8-field">
+                    <div class="s8-field-head"><span class="s8-field-label">d.port</span><span class="s8-field-unit">mm</span></div>
+                    <input class="s8-field-input" type="number" value="2.5" step="0.5"
+                      oninput="SIM8.bvc.dport=+this.value;schedCalc()">
+                    <div class="s8-field-hint">Lunghezza laterale porto — controlla lo spill tangenziale</div>
+                  </div>
+                  <div class="s8-field">
+                    <div class="s8-field-head"><span class="s8-field-label">w.port</span><span class="s8-field-unit">mm</span></div>
+                    <input class="s8-field-input" type="number" value="8.5" step="0.5"
+                      oninput="SIM8.bvc.wport=+this.value;schedCalc()">
+                    <div class="s8-field-hint">Larghezza perimetrale porto — limita flusso ad alta velocità</div>
+                  </div>
+                  <div class="s8-field">
+                    <div class="s8-field-head"><span class="s8-field-label">N.port</span></div>
+                    <input class="s8-field-input" type="number" value="6" step="1"
+                      oninput="SIM8.bvc.nport=+this.value;schedCalc()">
+                    <div class="s8-field-hint">Numero porti sulla valvola</div>
+                  </div>
+                  <div class="s8-field">
+                    <div class="s8-field-head"><span class="s8-field-label">h.deck</span><span class="s8-field-unit">mm</span></div>
+                    <input class="s8-field-input" type="number" value="2" step="0.5"
+                      oninput="SIM8.bvc.hdeck=+this.value;schedCalc()">
+                    <div class="s8-field-hint">Altezza ingresso porto</div>
+                  </div>
+                </div>
+
+                <div class="s8-divider"></div>
+                <div class="s8-sub-title">Registro LSC — ago bassa velocità</div>
+                <div class="s8-field-grid2">
+                  <div class="s8-field">
+                    <div class="s8-field-head"><span class="s8-field-label">D.bleed</span><span class="s8-field-unit">mm</span></div>
+                    <input class="s8-field-input" type="number" value="4.5" step="0.1"
+                      oninput="SIM8.bvc.dbleed=+this.value;schedCalc()">
+                    <div class="s8-field-hint">Diametro sede ago — dimensiona il flusso a bassa velocità</div>
+                  </div>
+                  <div class="s8-field">
+                    <div class="s8-field-head"><span class="s8-field-label">MAX click</span></div>
+                    <input class="s8-field-input" type="number" value="20" step="1"
+                      oninput="SIM8.bvc.max_clks=+this.value;schedCalc()">
+                    <div class="s8-field-hint">Giri totali da chiuso ad aperto</div>
+                  </div>
+                  <div class="s8-field">
+                    <div class="s8-field-head"><span class="s8-field-label">n.click LSC</span></div>
+                    <input class="s8-field-input" type="number" value="10" step="1" min="0"
+                      oninput="SIM8.bvc.n_clk=+this.value;schedCalc()">
+                    <div class="s8-field-hint">Posizione attuale (0=chiuso, MAX=aperto)</div>
+                  </div>
+                </div>
+
+                <div class="s8-divider"></div>
+                <div class="s8-sub-title">HSC — molla alta velocità</div>
+                <div class="s8-field-grid3">
+                  <div class="s8-field">
+                    <div class="s8-field-head"><span class="s8-field-label">Preload</span><span class="s8-field-unit">mm</span></div>
+                    <input class="s8-field-input" type="number" value="2.25" step="0.25"
+                      oninput="SIM8.bvc.hsc_pre=+this.value;schedCalc()">
+                    <div class="s8-field-hint">Precarico molla HSC — soglia apertura ad alta velocità</div>
+                  </div>
+                  <div class="s8-field">
+                    <div class="s8-field-head"><span class="s8-field-label">D.hsc</span><span class="s8-field-unit">mm</span></div>
+                    <input class="s8-field-input" type="number" value="10" step="1"
+                      oninput="SIM8.bvc.hsc_d=+this.value;schedCalc()">
+                    <div class="s8-field-hint">Ø lamella dove scarica la forza</div>
+                  </div>
+                  <div class="s8-field">
+                    <div class="s8-field-head"><span class="s8-field-label">k</span><span class="s8-field-unit">kg/mm</span></div>
+                    <input class="s8-field-input" type="number" value="0" step="0.1"
+                      oninput="SIM8.bvc.hsc_k=+this.value;schedCalc()">
+                    <div class="s8-field-hint">Rigidità molla HSC</div>
+                  </div>
+                </div>
+
+                <div class="s8-divider"></div>
+                <div class="s8-sub-title">Stack lamelle BVc</div>
+                <div class="s8-stack-header">
+                  <span>#</span><span>N×Ø (mm)</span><span style="text-align:center">ID int</span><span style="text-align:center">t (mm)</span><span></span><span></span><span></span>
+                </div>
+                <div id="s8-stack-bvc"></div>
+                <div class="s8-stack-hint">Formato: <code>2x28</code> = 2 lam. Ø28 · <code>28</code> = 1 lam. Ø28 · t = spessore mm · ID int = Ø foro interno</div>
+                <div class="s8-stack-actions">
+                  <button class="s8-btn-add" onclick="addShim8('bvc')">＋ Lamella</button>
+                  <button class="s8-btn-reset" onclick="resetShims8('bvc')">⟳ Reset</button>
+                </div>
+              </div>
+
+              <!-- Flessione BVc -->
+              <div class="s8-card">
+                <div class="s8-card-title">Flessione lamelle BVc <span style="font-size:10px;font-weight:400;color:#bbb">amp ×20</span></div>
+                <div id="s8-defl-bvc"><div class="s8-chart-empty" style="height:240px">▶ Calcola</div></div>
+              </div>
+            </div>
+
+            <!-- ── MVc ── -->
+            <div>
+              <div class="s8-card">
+                <div class="s8-card-title">
+                  Main Valve Compressione <span class="s8-badge s8-badge-mvc">MVc</span>
+                </div>
+
+                <div class="s8-sub-title">Geometria porte pistone</div>
+                <div class="s8-field-grid3">
+                  <div class="s8-field">
+                    <div class="s8-field-head"><span class="s8-field-label">r.port</span><span class="s8-field-unit">mm</span></div>
+                    <input class="s8-field-input" type="number" value="10.5" step="0.5"
+                      oninput="SIM8.mvc.rport=+this.value;schedCalc()">
+                    <div class="s8-field-hint">Raggio interno porto pistone</div>
+                  </div>
+                  <div class="s8-field">
+                    <div class="s8-field-head"><span class="s8-field-label">d.port</span><span class="s8-field-unit">mm</span></div>
+                    <input class="s8-field-input" type="number" value="11.2" step="0.5"
+                      oninput="SIM8.mvc.dport=+this.value;schedCalc()">
+                    <div class="s8-field-hint">Lunghezza laterale porto</div>
+                  </div>
+                  <div class="s8-field">
+                    <div class="s8-field-head"><span class="s8-field-label">w.port</span><span class="s8-field-unit">mm</span></div>
+                    <input class="s8-field-input" type="number" value="17.5" step="0.5"
+                      oninput="SIM8.mvc.wport=+this.value;schedCalc()">
+                    <div class="s8-field-hint">Larghezza perimetrale porto</div>
+                  </div>
+                  <div class="s8-field">
+                    <div class="s8-field-head"><span class="s8-field-label">N.port</span></div>
+                    <input class="s8-field-input" type="number" value="4" step="1"
+                      oninput="SIM8.mvc.nport=+this.value;schedCalc()">
+                    <div class="s8-field-hint">Numero porti pistone</div>
+                  </div>
+                  <div class="s8-field">
+                    <div class="s8-field-head"><span class="s8-field-label">h.deck</span><span class="s8-field-unit">mm</span></div>
+                    <input class="s8-field-input" type="number" value="3" step="0.5"
+                      oninput="SIM8.mvc.hdeck=+this.value;schedCalc()">
+                    <div class="s8-field-hint">Altezza ingresso porto</div>
+                  </div>
+                  <div class="s8-field">
+                    <div class="s8-field-head"><span class="s8-field-label">d.thrt</span><span class="s8-field-unit">mm</span></div>
+                    <input class="s8-field-input" type="number" value="7.9" step="0.5"
+                      oninput="SIM8.mvc.dthrt=+this.value;schedCalc()">
+                    <div class="s8-field-hint">Ø strozzatura porto (0 = libero)</div>
+                  </div>
+                </div>
+
+                <div class="s8-divider"></div>
+                <div class="s8-sub-title">Ago MVC — click compressione</div>
+                <div class="s8-field-grid3">
+                  <div class="s8-field">
+                    <div class="s8-field-head"><span class="s8-field-label">D.bleed</span><span class="s8-field-unit">mm</span></div>
+                    <input class="s8-field-input" type="number" value="4.5" step="0.1"
+                      oninput="SIM8.mvc.dbleed=+this.value;schedCalc()">
+                    <div class="s8-field-hint">Diametro sede ago MVC</div>
+                  </div>
+                  <div class="s8-field">
+                    <div class="s8-field-head"><span class="s8-field-label">MAX clk</span></div>
+                    <input class="s8-field-input" type="number" value="20" step="1"
+                      oninput="SIM8.mvc.max_clks=+this.value;schedCalc()">
+                    <div class="s8-field-hint">Giri totali da chiuso ad aperto</div>
+                  </div>
+                  <div class="s8-field">
+                    <div class="s8-field-head"><span class="s8-field-label">n.click MVC</span></div>
+                    <input class="s8-field-input" type="number" value="10" step="1" min="0"
+                      oninput="SIM8.mvc.n_clk=+this.value;schedCalc()">
+                    <div class="s8-field-hint">Posizione registro MVC</div>
+                  </div>
+                </div>
+
+                <div class="s8-divider"></div>
+                <div class="s8-sub-title">Stack lamelle MVc</div>
+                <div class="s8-stack-header">
+                  <span>#</span><span>N×Ø (mm)</span><span style="text-align:center">ID int</span><span style="text-align:center">t (mm)</span><span></span><span></span><span></span>
+                </div>
+                <div id="s8-stack-mvc"></div>
+                <div class="s8-stack-actions">
+                  <button class="s8-btn-add" onclick="addShim8('mvc')">＋ Lamella</button>
+                  <button class="s8-btn-reset" onclick="resetShims8('mvc')">⟳ Reset</button>
+                </div>
+              </div>
+
+              <!-- Flessione MVc -->
+              <div class="s8-card">
+                <div class="s8-card-title">Flessione lamelle MVc <span style="font-size:10px;font-weight:400;color:#bbb">amp ×20</span></div>
+                <div id="s8-defl-mvc"><div class="s8-chart-empty" style="height:240px">▶ Calcola</div></div>
+              </div>
+            </div>
+
+          </div><!-- /grid 2col -->
+
+          <!-- Curva compressione totale + pressioni -->
+          <div class="s8-card-full">
+            <div class="s8-card-title">Forza compressione totale (BVc + MVc)</div>
+            <div id="s8-curve-comp"><div class="s8-chart-empty" style="height:200px">▶ Calcola</div></div>
+            <div id="s8-kpi-comp"></div>
+          </div>
+
+          <div class="s8-panel-grid">
+            <div>
+              <div class="s8-card">
+                <div class="s8-card-title">Pressioni camera — soglia cavitazione</div>
+                <div id="s8-press-comp"><div class="s8-chart-empty" style="height:160px">▶ Calcola</div></div>
+              </div>
+            </div>
+            <div>
+              <div id="s8-cav-comp" style="padding-top:14px"></div>
+            </div>
+          </div>
+
+        </div><!-- /panel comp -->
+
+        <!-- ════ PANNELLO RITORNO ════ -->
+        <div class="s8-panel" data-panel="ret" id="s8-panel-ret">
+
+          <!-- Cursore (clona preset, slider) -->
+          <div class="s8-vel-box">
+            <div class="s8-vel-head">
+              <span>Velocità cursore</span>
+              <span class="s8-u-display" id="s8-u-display-ret">1.00 m/s</span>
+            </div>
+            <div class="s8-vel-presets">
+              <button class="s8-u-preset" data-u="0.1" onclick="s8SetU(0.1)">0.1</button>
+              <button class="s8-u-preset" data-u="0.3" onclick="s8SetU(0.3)">0.3</button>
+              <button class="s8-u-preset" data-u="0.5" onclick="s8SetU(0.5)">0.5</button>
+              <button class="s8-u-preset s8-u-active" data-u="1.0" onclick="s8SetU(1.0)">1.0</button>
+              <button class="s8-u-preset" data-u="2.0" onclick="s8SetU(2.0)">2.0</button>
+              <button class="s8-u-preset" data-u="3.0" onclick="s8SetU(3.0)">3.0</button>
+            </div>
+          </div>
+
+          <div class="s8-panel-grid">
+            <!-- MVr inputs -->
+            <div>
+              <div class="s8-card">
+                <div class="s8-card-title">
+                  Main Valve Ritorno <span class="s8-badge s8-badge-mvr">MVr</span>
+                </div>
+
+                <div class="s8-sub-title">Geometria porte pistone</div>
+                <div class="s8-field-grid3">
+                  <div class="s8-field">
+                    <div class="s8-field-head"><span class="s8-field-label">r.port</span><span class="s8-field-unit">mm</span></div>
+                    <input class="s8-field-input" type="number" value="6.5" step="0.5"
+                      oninput="SIM8.mvr.rport=+this.value;schedCalc()">
+                    <div class="s8-field-hint">Raggio interno porto pistone lato ritorno</div>
+                  </div>
+                  <div class="s8-field">
+                    <div class="s8-field-head"><span class="s8-field-label">d.port</span><span class="s8-field-unit">mm</span></div>
+                    <input class="s8-field-input" type="number" value="4" step="0.5"
+                      oninput="SIM8.mvr.dport=+this.value;schedCalc()">
+                    <div class="s8-field-hint">Lunghezza laterale porto</div>
+                  </div>
+                  <div class="s8-field">
+                    <div class="s8-field-head"><span class="s8-field-label">w.port</span><span class="s8-field-unit">mm</span></div>
+                    <input class="s8-field-input" type="number" value="5.5" step="0.5"
+                      oninput="SIM8.mvr.wport=+this.value;schedCalc()">
+                    <div class="s8-field-hint">Larghezza perimetrale porto</div>
+                  </div>
+                  <div class="s8-field">
+                    <div class="s8-field-head"><span class="s8-field-label">N.port</span></div>
+                    <input class="s8-field-input" type="number" value="4" step="1"
+                      oninput="SIM8.mvr.nport=+this.value;schedCalc()">
+                    <div class="s8-field-hint">Numero porti</div>
+                  </div>
+                  <div class="s8-field">
+                    <div class="s8-field-head"><span class="s8-field-label">h.deck</span><span class="s8-field-unit">mm</span></div>
+                    <input class="s8-field-input" type="number" value="3.7" step="0.5"
+                      oninput="SIM8.mvr.hdeck=+this.value;schedCalc()">
+                    <div class="s8-field-hint">Altezza ingresso porto</div>
+                  </div>
+                </div>
+
+                <div class="s8-divider"></div>
+                <div class="s8-sub-title">Spillo LSR — registro ritorno</div>
+                <div class="s8-field-grid3">
+                  <div class="s8-field">
+                    <div class="s8-field-head"><span class="s8-field-label">D.bleed</span><span class="s8-field-unit">mm</span></div>
+                    <input class="s8-field-input" type="number" value="4.5" step="0.1"
+                      oninput="SIM8.mvr.dbleed=+this.value;schedCalc()">
+                    <div class="s8-field-hint">Diametro sede spillo LSR</div>
+                  </div>
+                  <div class="s8-field">
+                    <div class="s8-field-head"><span class="s8-field-label">MAX clk</span></div>
+                    <input class="s8-field-input" type="number" value="20" step="1"
+                      oninput="SIM8.mvr.max_clks=+this.value;schedCalc()">
+                    <div class="s8-field-hint">Giri da chiuso ad aperto</div>
+                  </div>
+                  <div class="s8-field">
+                    <div class="s8-field-head"><span class="s8-field-label">n.click LSR</span></div>
+                    <input class="s8-field-input" type="number" value="10" step="1" min="0"
+                      oninput="SIM8.mvr.n_clk=+this.value;schedCalc()">
+                    <div class="s8-field-hint">Posizione attuale registro ritorno</div>
+                  </div>
+                </div>
+
+                <!-- HSR visibile solo MTB -->
+                <div id="s8-hsr-section" style="display:none">
+                  <div class="s8-divider"></div>
+                  <div class="s8-sub-title">HSR — finecorsa idraulico (MTB)</div>
+                  <div class="s8-field-grid2">
+                    <div class="s8-field">
+                      <div class="s8-field-head"><span class="s8-field-label">n.click HSR</span></div>
+                      <input class="s8-field-input" type="number" value="0" step="1" min="0"
+                        oninput="SIM8.mvr.hsr_n=+this.value;schedCalc()">
+                      <div class="s8-field-hint">Click HSR finecorsa idraulico</div>
+                    </div>
+                    <div class="s8-field">
+                      <div class="s8-field-head"><span class="s8-field-label">HSR max</span></div>
+                      <input class="s8-field-input" type="number" value="10" step="1"
+                        oninput="SIM8.mvr.hsr_max=+this.value;schedCalc()">
+                      <div class="s8-field-hint">Click totali HSR</div>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="s8-divider"></div>
+                <div class="s8-sub-title">Stack lamelle MVr</div>
+                <div class="s8-stack-header">
+                  <span>#</span><span>N×Ø (mm)</span><span style="text-align:center">ID int</span><span style="text-align:center">t (mm)</span><span></span><span></span><span></span>
+                </div>
+                <div id="s8-stack-mvr"></div>
+                <div class="s8-stack-actions">
+                  <button class="s8-btn-add" onclick="addShim8('mvr')">＋ Lamella</button>
+                  <button class="s8-btn-reset" onclick="resetShims8('mvr')">⟳ Reset</button>
+                </div>
+              </div>
+
+              <!-- Flessione MVr -->
+              <div class="s8-card">
+                <div class="s8-card-title">Flessione lamelle MVr <span style="font-size:10px;font-weight:400;color:#bbb">amp ×20</span></div>
+                <div id="s8-defl-mvr"><div class="s8-chart-empty" style="height:240px">▶ Calcola</div></div>
+              </div>
+            </div>
+
+            <!-- Grafici ritorno -->
+            <div>
+              <div class="s8-card">
+                <div class="s8-card-title">Forza ritorno (MVr)</div>
+                <div id="s8-curve-ret"><div class="s8-chart-empty" style="height:200px">▶ Calcola</div></div>
+                <div id="s8-kpi-ret"></div>
+              </div>
+              <div class="s8-card">
+                <div class="s8-card-title">Pressioni camera — soglia cavitazione</div>
+                <div id="s8-press-ret"><div class="s8-chart-empty" style="height:160px">▶ Calcola</div></div>
+              </div>
+              <div id="s8-cav-ret"></div>
+            </div>
+
+          </div><!-- /grid -->
+        </div><!-- /panel ret -->
+
+        <!-- ════ PANNELLO RIEPILOGO ════ -->
+        <div class="s8-panel" data-panel="summary" id="s8-panel-summary">
+
+          <div class="s8-vel-box">
+            <div class="s8-vel-head">
+              <span>Velocità cursore</span>
+              <span class="s8-u-display" id="s8-u-display-sum">1.00 m/s</span>
+            </div>
+            <div class="s8-vel-presets">
+              <button class="s8-u-preset" data-u="0.1" onclick="s8SetU(0.1)">0.1</button>
+              <button class="s8-u-preset" data-u="0.3" onclick="s8SetU(0.3)">0.3</button>
+              <button class="s8-u-preset" data-u="0.5" onclick="s8SetU(0.5)">0.5</button>
+              <button class="s8-u-preset s8-u-active" data-u="1.0" onclick="s8SetU(1.0)">1.0</button>
+              <button class="s8-u-preset" data-u="2.0" onclick="s8SetU(2.0)">2.0</button>
+              <button class="s8-u-preset" data-u="3.0" onclick="s8SetU(3.0)">3.0</button>
+            </div>
+          </div>
+
+          <!-- Grafico biassiale -->
+          <div class="s8-card-full">
+            <div class="s8-card-title">
+              Compressione ↑ / Ritorno ↓
+              <span style="font-size:11px;color:#185FA5;font-weight:400">BVc+MVc</span>
+              <span style="font-size:11px;color:#999;font-weight:400">vs</span>
+              <span style="font-size:11px;color:#993C1D;font-weight:400">MVr</span>
+            </div>
+            <div id="s8-biaxial"><div class="s8-chart-empty" style="height:280px">▶ Calcola</div></div>
+          </div>
+
+          <!-- Tabella velocità chiave -->
+          <div class="s8-card-full">
+            <div class="s8-card-title">Forze a velocità chiave</div>
+            <div id="s8-key-table"><div class="s8-chart-empty" style="padding:16px">▶ Calcola</div></div>
+          </div>
+
+          <!-- Weight scaling (tool) -->
+          <div class="s8-card-full">
+            <div class="s8-card-title">Weight Scaling — adattamento per cambio peso/molla</div>
+            <div style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:12px;margin-bottom:14px">
+              <div class="s8-field">
+                <div class="s8-field-head"><span class="s8-field-label">k molla stock</span><span class="s8-field-unit">kg/mm</span></div>
+                <input class="s8-field-input" type="number" id="s8-ws-k-stock" value="0.42" step="0.01">
+                <div class="s8-field-hint">Rigidità molla attuale</div>
+              </div>
+              <div class="s8-field">
+                <div class="s8-field-head"><span class="s8-field-label">k molla nuova</span><span class="s8-field-unit">kg/mm</span></div>
+                <input class="s8-field-input" type="number" id="s8-ws-k-new" value="0.50" step="0.01">
+                <div class="s8-field-hint">Rigidità molla obiettivo</div>
+              </div>
+              <div class="s8-field">
+                <div class="s8-field-head"><span class="s8-field-label">Peso pilota stock</span><span class="s8-field-unit">kg</span></div>
+                <input class="s8-field-input" type="number" id="s8-ws-w-stock" value="75" step="1">
+                <div class="s8-field-hint">Peso pilota attuale (con equipaggiamento)</div>
+              </div>
+              <div class="s8-field">
+                <div class="s8-field-head"><span class="s8-field-label">Peso pilota nuovo</span><span class="s8-field-unit">kg</span></div>
+                <input class="s8-field-input" type="number" id="s8-ws-w-new" value="85" step="1">
+                <div class="s8-field-hint">Nuovo peso pilota</div>
+              </div>
+            </div>
+            <button onclick="s8CalcWeightScale()" class="s8-run-btn" style="margin-bottom:12px">Calcola scala</button>
+            <div id="s8-ws-result"></div>
+          </div>
+
+        </div><!-- /panel summary -->
+
+      </div><!-- /panels -->
+    </div><!-- /main -->
+  </div><!-- /body -->
+</div><!-- /app -->
+
+<script src="sim_v8.js"></script>
+<script>
+// ── Funzioni helper UI ──
+function s8SetVeh(veh, btn){
+  SIM8.vehType=veh;
+  document.querySelectorAll('#s8-veh-seg .s8-seg-btn').forEach(b=>b.classList.remove('on'));
+  btn.classList.add('on');
+  const hsr=document.getElementById('s8-hsr-section');
+  if(hsr)hsr.style.display=veh==='mtb'?'block':'none';
+  schedCalc();
+}
+
+function s8SetPressType(type){
+  SIM8.press.type=type;
+  const el=document.getElementById('s8-press-fields'); if(!el)return;
+  if(type==='bladder'){
+    el.innerHTML=`
+      <div class="s8-field-grid2">
+        <div class="s8-field">
+          <div class="s8-field-head"><span class="s8-field-label">P.res</span><span class="s8-field-unit">psig</span></div>
+          <input class="s8-field-input" type="number" value="${SIM8.press.bladder_psi}" step="5"
+            oninput="SIM8.press.bladder_psi=+this.value;schedCalc()">
+          <div class="s8-field-hint">Pressione gas serbatoio azoto — soglia cavitazione</div>
+        </div>
+        <div class="s8-field">
+          <div class="s8-field-head"><span class="s8-field-label">L.blad</span><span class="s8-field-unit">mm</span></div>
+          <input class="s8-field-input" type="number" value="${SIM8.press.bladder_len}" step="5"
+            oninput="SIM8.press.bladder_len=+this.value;schedCalc()">
+          <div class="s8-field-hint">Lunghezza bladder</div>
+        </div>
+      </div>`;
+  } else if(type==='ics'){
+    el.innerHTML=`
+      <div class="s8-field-grid2">
+        <div class="s8-field">
+          <div class="s8-field-head"><span class="s8-field-label">K.ics</span><span class="s8-field-unit">kg/mm</span></div>
+          <input class="s8-field-input" type="number" value="${SIM8.press.ics_k}" step="0.1"
+            oninput="SIM8.press.ics_k=+this.value;schedCalc()">
+          <div class="s8-field-hint">Rigidità molla ICS</div>
+        </div>
+        <div class="s8-field">
+          <div class="s8-field-head"><span class="s8-field-label">P.zero</span><span class="s8-field-unit">psig</span></div>
+          <input class="s8-field-input" type="number" value="${SIM8.press.ics_p0}" step="5"
+            oninput="SIM8.press.ics_p0=+this.value;schedCalc()">
+          <div class="s8-field-hint">Pressione iniziale ICS</div>
+        </div>
+      </div>`;
+  } else {
+    el.innerHTML=`
+      <div class="s8-field">
+        <div class="s8-field-head"><span class="s8-field-label">P.aria</span><span class="s8-field-unit">psig</span></div>
+        <input class="s8-field-input" type="number" value="${SIM8.press.fork_air_psi}" step="1"
+          oninput="SIM8.press.fork_air_psi=+this.value;schedCalc()">
+        <div class="s8-field-hint">Pressione camera aria forcella</div>
+      </div>`;
+  }
+  schedCalc();
+}
+
+// Weight scaling
+function s8CalcWeightScale(){
+  const k1=parseFloat(document.getElementById('s8-ws-k-stock').value)||.42;
+  const k2=parseFloat(document.getElementById('s8-ws-k-new').value)||.50;
+  const w1=parseFloat(document.getElementById('s8-ws-w-stock').value)||75;
+  const w2=parseFloat(document.getElementById('s8-ws-w-new').value)||85;
+  // Scala smorzamento: F_new = F_stock * sqrt(k_new/k_stock) * sqrt(w_new/w_stock)
+  const scale=Math.sqrt(k2/k1)*Math.sqrt(w2/w1);
+  const pct=((scale-1)*100).toFixed(1);
+  const dir=scale>1?'aumentare':'diminuire';
+  const col=scale>1?'#185FA5':'#993C1D';
+  const el=document.getElementById('s8-ws-result');
+  el.innerHTML=`
+    <div class="s8-alert" style="background:${scale>1?'#E6F1FB':'#FAECE7'};border-color:${scale>1?'#B5D4F4':'#F5C4B3'};color:${col}">
+      <strong>Scala smorzamento: ×${scale.toFixed(3)}</strong> (+${pct}%)
+      <br>Con la nuova molla e peso bisogna <strong>${dir} lo smorzamento del ${Math.abs(pct)}%</strong>.
+      <br>Esempio: se avevi 10 click LSC → porta a ~${Math.round(10*scale)} click, oppure modifica lo stack.
+    </div>
+    <div class="s8-kpi-grid" style="margin-top:10px">
+      <div class="s8-kpi"><div class="s8-kv" style="color:${col}">${scale.toFixed(3)}</div><div class="s8-kl">Fattore scala F</div></div>
+      <div class="s8-kpi"><div class="s8-kv" style="color:#639922">${(k2/k1).toFixed(3)}</div><div class="s8-kl">Contributo molla</div></div>
+      <div class="s8-kpi"><div class="s8-kv" style="color:#854F0B">${(w2/w1).toFixed(3)}</div><div class="s8-kl">Contributo peso</div></div>
+    </div>`;
+}
+
+// Baseline
+function s8SaveBaseline(){
+  if(!SIM8.results.bvc||!SIM8.results.mvc||!SIM8.results.mvr){
+    alert('Calcola prima.');return;
+  }
+  const cols=['#185FA5','#993C1D','#639922','#854F0B','#534AB7'];
+  const col=cols[SIM8.baselines.length%cols.length];
+  const label=`BL-${SIM8.baselines.length+1} (${new Date().toLocaleTimeString('it',{hour:'2-digit',minute:'2-digit'})})`;
+  SIM8.baselines.push({
+    label, col,
+    bvc:{...SIM8.results.bvc},
+    mvc:{...SIM8.results.mvc},
+    mvr:{...SIM8.results.mvr},
+  });
+  const el=document.getElementById('s8-bl-list');
+  if(el){
+    el.innerHTML=SIM8.baselines.map((bl,i)=>
+      `<div style="display:flex;align-items:center;gap:6px;margin-bottom:4px;">
+        <div style="width:12px;height:3px;background:${bl.col};border-radius:2px;flex-shrink:0"></div>
+        <span style="font-size:11px;color:#555;flex:1">${bl.label}</span>
+        <button onclick="SIM8.baselines.splice(${i},1);s8SaveBaseline.call()" style="font-size:10px;color:#E24B4A;background:none;border:none;cursor:pointer">✕</button>
+      </div>`
+    ).join('');
+  }
+  renderActiveTab();
+}
+
+// Sincronizza display velocità su tutti i panel
+const _origS8SetU=s8SetU;
+window.s8SetU=function(U){
+  _origS8SetU(U);
+  ['s8-u-display-ret','s8-u-display-sum'].forEach(id=>{
+    const el=document.getElementById(id);
+    if(el)el.textContent=U.toFixed(2)+' m/s';
+  });
+};
+
+// Init
+document.addEventListener('DOMContentLoaded',()=>{ initSim8(); });
+</script>
+</body>
+</html>
